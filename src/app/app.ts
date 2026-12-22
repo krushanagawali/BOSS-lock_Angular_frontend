@@ -1,11 +1,456 @@
-import { Component, signal } from '@angular/core';
+import { Component, OnInit, HostListener, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { CryptoService } from './crypto.service';
+
+interface BurnReceipt {
+  capsule_id: string;
+  destroyed_at: string;
+  reason: string;
+  server_sig: string;
+}
+
+interface RecordEntry {
+  capsule_id: string;
+  doc_name: string;
+  recipient_name: string;
+  masked_mobile: string;
+  purpose_note: string;
+  status: string;
+  open_count: number;
+  blocked_attempts: number;
+  expires_at: string;
+  burn_receipt?: BurnReceipt;
+}
 
 @Component({
   selector: 'app-root',
-  imports: [],
+  standalone: true,
+  imports: [CommonModule, FormsModule],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
 })
-export class App {
-  protected readonly title = signal('cipherlock-web');
+export class App implements OnInit {
+          private readonly API_URL = 'https://boss-lock-rust-backend.onrender.com';
+
+
+  @ViewChild('viewerCanvas') viewerCanvas!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+
+  activeTab: 'send' | 'records' | 'open' | 'vault' = 'send';
+  searchQuery = '';
+  isDragOver = false;
+
+  // Tab 1: Send & Lock
+  selectedFile: File | null = null;
+  recipientName = '';
+  mobile = '';
+  purposeNote = '';
+  ttlMinutes = 60;
+  dynamicWatermark = true;
+  oneTimeView = false;
+  isLocking = false;
+  statusMessage = '';
+  errorMessage = '';
+  lastCapsuleId = '';
+
+  // Tab 2: My Records
+  records: RecordEntry[] = [];
+  isLoadingRecords = false;
+
+  // Tab 3: Open a File (Protected Viewer)
+  openCapsuleId = '';
+  openMobile = '';
+  selectedCplockFile: File | null = null;
+  isUnlocking = false;
+  openError = '';
+  isDecrypted = false;
+  isBlurred = false;
+  openedDocName = '';
+  openedMimeType = '';
+
+  constructor(private cryptoService: CryptoService, private cdr: ChangeDetectorRef) {}
+
+  ngOnInit(): void {
+    this.loadRecords();
+  }
+
+  // --- LIVE DASHBOARD KPI GETTERS ---
+  get activeCapsules(): RecordEntry[] {
+    return this.records.filter((r) => r.status === 'Active' || r.status === 'Opened');
+  }
+
+  get totalBlockedAttempts(): number {
+    return this.records.reduce((sum, r) => sum + (r.blocked_attempts || 0), 0);
+  }
+
+  get burnReceiptsCount(): number {
+    return this.records.filter((r) => !!r.burn_receipt).length;
+  }
+
+  get blockedAlerts(): RecordEntry[] {
+    return this.records.filter((r) => r.blocked_attempts > 0);
+  }
+
+  get filteredRecords(): RecordEntry[] {
+    const q = this.searchQuery.trim().toLowerCase();
+    if (!q) return this.records;
+    return this.records.filter(
+      (r) =>
+        r.doc_name.toLowerCase().includes(q) ||
+        r.recipient_name.toLowerCase().includes(q) ||
+        r.capsule_id.toLowerCase().includes(q) ||
+        r.purpose_note.toLowerCase().includes(q)
+    );
+  }
+
+  get recentRecords(): RecordEntry[] {
+    return this.filteredRecords.slice(0, 5);
+  }
+
+  getInitials(name: string): string {
+    if (!name) return 'CL';
+    return name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('');
+  }
+
+  formatFileSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  getTimeLeftLabel(rec: RecordEntry): string {
+    if (rec.status === 'Revoked') return 'Revoked';
+    if (rec.status === 'Expired') return 'Expired';
+    const diffMs = new Date(rec.expires_at).getTime() - Date.now();
+    if (diffMs <= 0) return 'Expired';
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 60) return `${mins}m left`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h left`;
+    return `${Math.floor(hrs / 24)}d left`;
+  }
+
+  // --- ANTI-LEAK LISTENERS ---
+  @HostListener('window:blur')
+  onWindowBlur(): void {
+    if (this.isDecrypted) this.isBlurred = true;
+  }
+
+  @HostListener('window:focus')
+  onWindowFocus(): void {
+    this.isBlurred = false;
+  }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    if (document.hidden && this.isDecrypted) this.isBlurred = true;
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (!this.isDecrypted) return;
+    if ((event.ctrlKey || event.metaKey) && ['p', 's', 'c'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      this.openError = 'Copy, Save, and Print shortcuts are disabled in CipherLock Viewer.';
+    }
+  }
+
+  // --- DRAG & DROP / FILE PICKER ---
+  triggerFileInput(): void {
+    this.fileInput?.nativeElement?.click();
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      this.selectedFile = input.files[0];
+      this.errorMessage = '';
+    }
+  }
+
+  onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = true;
+  }
+
+  onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = false;
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = false;
+    if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
+      this.selectedFile = event.dataTransfer.files[0];
+      this.errorMessage = '';
+    }
+  }
+
+  // --- TAB 1: LOCK & SEND ---
+  async lockAndSend(): Promise<void> {
+    if (!this.selectedFile || !this.recipientName.trim() || !this.mobile.trim()) {
+      this.errorMessage = 'Please select a file and enter both recipient name and mobile number.';
+      return;
+    }
+
+    this.isLocking = true;
+    this.errorMessage = '';
+    this.statusMessage = 'Encrypting inside browser RAM...';
+
+    try {
+      const split = await this.cryptoService.encryptAndSplit(
+        this.selectedFile,
+        this.recipientName.trim(),
+        this.mobile.trim(),
+        this.purposeNote.trim() || 'Shared document',
+        this.ttlMinutes
+      );
+
+      this.statusMessage = 'Sending Half B to Rust volatile RAM...';
+
+      const res = await fetch(`${this.API_URL}/api/capsules`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          doc_name: this.selectedFile.name,
+          recipient_name: this.recipientName.trim(),
+          masked_mobile: split.maskedMobile,
+          allowed_mobile_hash: split.mobileHash,
+          purpose_note: this.purposeNote.trim() || 'Shared document',
+          half_b: split.halfBHex,
+          ttl_minutes: Number(this.ttlMinutes),
+        }),
+      });
+
+      if (!res.ok) throw new Error('Could not reach Rust backend at http://localhost:3000');
+
+      const data = await res.json();
+      this.lastCapsuleId = data.capsule_id;
+      this.openCapsuleId = data.capsule_id;
+
+      this.downloadCplock(split.envelopeJson, `${this.selectedFile.name}.cplock`);
+
+      this.statusMessage = `Locked! Capsule ID: ${data.capsule_id}. Your .cplock file has been downloaded.`;
+      this.selectedFile = null;
+      this.recipientName = '';
+      this.mobile = '';
+      this.purposeNote = '';
+
+      await this.loadRecords();
+    } catch (err: any) {
+      this.errorMessage = err.message || 'Something went wrong while locking the file.';
+      this.statusMessage = '';
+    } finally {
+      this.isLocking = false;
+    }
+  }
+
+  private downloadCplock(jsonContent: string, filename: string): void {
+    const blob = new Blob([jsonContent], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // --- TAB 2: MY RECORDS ---
+  async loadRecords(): Promise<void> {
+    this.isLoadingRecords = true;
+    try {
+      const res = await fetch(`${this.API_URL}/api/records`);
+      if (res.ok) {
+        const list: RecordEntry[] = await res.json();
+        this.records = list.reverse();
+      }
+    } catch {
+      // Backend might be offline
+    } finally {
+      this.isLoadingRecords = false;
+    }
+  }
+
+  async revokeCapsule(capsuleId: string): Promise<void> {
+    try {
+      const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/revoke`, {
+        method: 'POST',
+      });
+      if (res.ok) await this.loadRecords();
+    } catch {
+      this.errorMessage = 'Failed to revoke capsule.';
+    }
+  }
+
+  viewReceipt(rec: RecordEntry): void {
+    if (!rec.burn_receipt) return;
+    const blob = new Blob([JSON.stringify(rec.burn_receipt, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `burn-receipt-${rec.capsule_id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // --- TAB 3: OPEN A FILE ---
+  onCplockSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      this.selectedCplockFile = input.files[0];
+      this.openError = '';
+    }
+  }
+
+  async unlockAndView(): Promise<void> {
+    if (!this.openCapsuleId.trim() || !this.openMobile.trim() || !this.selectedCplockFile) {
+      this.openError = 'Enter Capsule ID, Mobile Number, and select the .cplock file.';
+      return;
+    }
+
+    this.isUnlocking = true;
+    this.openError = '';
+    this.isDecrypted = false;
+
+    try {
+      const mobileHash = await this.cryptoService.hashText(this.openMobile.trim());
+      const res = await fetch(`${this.API_URL}/api/capsules/${this.openCapsuleId.trim()}/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mobile_hash: mobileHash }),
+      });
+
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(msg || 'Access denied.');
+      }
+
+      const { half_b } = await res.json();
+      const envelopeJson = await this.selectedCplockFile.text();
+      const decrypted = await this.cryptoService.decryptWithHalfB(envelopeJson, half_b);
+
+      this.openedDocName = decrypted.docName;
+      this.openedMimeType = decrypted.mimeType;
+      this.isDecrypted = true;
+
+      this.cdr.detectChanges();
+      this.drawWatermarkedCanvas(decrypted.blob, decrypted.recipientName);
+      await this.loadRecords();
+    } catch (err: any) {
+      this.openError = err.message || 'Failed to unlock document.';
+    } finally {
+      this.isUnlocking = false;
+    }
+  }
+
+  private drawWatermarkedCanvas(blob: Blob, recipientName: string): void {
+    const canvas = this.viewerCanvas?.nativeElement;
+    if (!canvas) {
+      this.openError = 'Canvas not ready — click Unlock & View Safely again.';
+      return;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const watermarkText = `${recipientName} • ${this.cryptoService.maskMobile(this.openMobile)} • ${new Date().toLocaleString()}`;
+
+    if (blob.type.startsWith('image/')) {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const w = Math.min(img.naturalWidth || 720, 760);
+        const h = ((img.naturalHeight || 480) / (img.naturalWidth || 720)) * w;
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(img, 0, 0, w, h);
+        if (this.dynamicWatermark) {
+          this.applyWatermarkOverlay(ctx, w, h, watermarkText);
+        }
+        URL.revokeObjectURL(url);
+        this.cdr.detectChanges();
+      };
+      img.onerror = () => {
+        this.openError = 'Could not decode image bytes.';
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    } else {
+      canvas.width = 720;
+      canvas.height = 360;
+      ctx.fillStyle = '#0B2545';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px Segoe UI, sans-serif';
+      ctx.fillText(`Decrypted in RAM: ${this.openedDocName}`, 40, 140);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '14px Segoe UI, sans-serif';
+      ctx.fillText(`MIME Type: ${this.openedMimeType} • Ready for PDF.js / PangoShield`, 40, 175);
+      if (this.dynamicWatermark) {
+        this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, watermarkText);
+      }
+    }
+  }
+
+  private applyWatermarkOverlay(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    text: string
+  ): void {
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    ctx.fillStyle = '#dc2626';
+    ctx.font = 'bold 16px Segoe UI, sans-serif';
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(-Math.PI / 6);
+    for (let y = -height; y < height; y += 80) {
+      for (let x = -width; x < width; x += 360) {
+        ctx.fillText(text, x, y);
+      }
+    }
+    ctx.restore();
+  }
+
+  closeViewer(): void {
+    this.isDecrypted = false;
+    this.isBlurred = false;
+    const canvas = this.viewerCanvas?.nativeElement;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  // --- TAB 4: ALERTS & VAULT ---
+  async panicRevokeAll(): Promise<void> {
+    for (const rec of this.activeCapsules) {
+      await fetch(`${this.API_URL}/api/capsules/${rec.capsule_id}/revoke`, {
+        method: 'POST',
+      });
+    }
+    this.closeViewer();
+    await this.loadRecords();
+    this.statusMessage = 'Panic Revoke complete: all active Half B keys wiped from RAM.';
+  }
+
+  exportLedger(): void {
+    const blob = new Blob([JSON.stringify(this.records, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cipherlock-ledger-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  printViaPangoShield(): void {
+    window.open('https://print.bharatonlinesafetyservices.com', '_blank', 'noopener,noreferrer');
+  }
 }
