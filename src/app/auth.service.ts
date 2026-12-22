@@ -8,12 +8,13 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_PROJECT.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT.firebasestorage.app',
-  messagingSenderId: 'YOUR_SENDER_ID',
-  appId: 'YOUR_APP_ID',
+  apiKey: 'AIzaSyABHm2A7wEN5kObRoDqeH6w9lIO4-k86oE',
+  authDomain: 'cipherlock-1d1e6.firebaseapp.com',
+  projectId: 'cipherlock-1d1e6',
+  storageBucket: 'cipherlock-1d1e6.firebasestorage.app',
+  messagingSenderId: '300738173691',
+  appId: '1:300738173691:web:21861b5c83320002c6ae5e',
+  measurementId: 'G-GZGNG9HS3R',
 };
 
 @Injectable({ providedIn: 'root' })
