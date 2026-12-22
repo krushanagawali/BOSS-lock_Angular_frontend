@@ -65,14 +65,12 @@
 
   <!-- RIGHT MAIN CONTENT -->
   <div class="main-area">
-    <!-- Subtle Bharat Online Safety Services Tricolor Top Micro-Line -->
     <div class="tricolor-bar">
       <span class="tc-saffron"></span>
       <span class="tc-white"></span>
       <span class="tc-green"></span>
     </div>
 
-    <!-- TOP HEADER -->
     <header class="topbar">
       <div class="search-box">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#94a3b8" stroke-width="2">
@@ -109,7 +107,6 @@
       </div>
     </header>
 
-    <!-- CONTENT CANVAS -->
     <main class="content">
       <div class="page-heading">
         <h1>CipherLock Dashboard</h1>
@@ -180,7 +177,7 @@
         </div>
       </section>
 
-      <!-- TAB 1: SEND & LOCK (2-COLUMN DASHBOARD) -->
+      <!-- TAB 1: SEND & LOCK -->
       <section class="two-col" *ngIf="activeTab === 'send'">
         <div class="panel">
           <h2>Send &amp; Lock Document</h2>
@@ -258,7 +255,6 @@
           <div class="toast error" *ngIf="errorMessage">{{ errorMessage }}</div>
         </div>
 
-        <!-- RIGHT: RECENT ACTIVITY TABLE -->
         <div class="panel">
           <h2>Recent Activity</h2>
           <p class="panel-sub">Live status of sent capsules</p>
@@ -326,7 +322,7 @@
         </div>
       </section>
 
-      <!-- TAB 2: FULL MY RECORDS LEDGER -->
+      <!-- TAB 2: MY RECORDS -->
       <section class="panel" *ngIf="activeTab === 'records'">
         <div class="panel-head-row">
           <div>
@@ -376,10 +372,12 @@
         </div>
       </section>
 
-      <!-- TAB 3: OPEN A FILE (PROTECTED VIEWER) -->
+      <!-- TAB 3: OPEN A FILE + REAL OTP -->
       <section class="panel" *ngIf="activeTab === 'open'">
         <h2>Open a Locked Capsule</h2>
-        <p class="panel-sub">Request Half B from your Rust server and decrypt safely inside browser RAM</p>
+        <p class="panel-sub">Verify your mobile number via SMS OTP to unlock Half B from your Rust server</p>
+
+        <div id="recaptcha-container"></div>
 
         <div class="form-grid">
           <div class="field">
@@ -392,13 +390,28 @@
           </div>
         </div>
 
-        <div class="field">
+        <div class="field" style="margin-top: 14px;">
           <label>Select .cplock File</label>
           <input type="file" accept=".cplock,.json" (change)="onCplockSelected($event)" />
         </div>
 
+        <div class="form-grid" *ngIf="!isDecrypted" style="margin-top: 14px;">
+          <div class="field">
+            <label>Step 1: Verify Phone Ownership</label>
+            <button class="outline-btn" type="button" (click)="requestOtp()" [disabled]="isSendingOtp" style="padding: 10px 12px;">
+              {{ isSendingOtp ? 'Sending OTP...' : (otpSent ? 'Resend 6-Digit OTP' : 'Send 6-Digit OTP') }}
+            </button>
+          </div>
+          <div class="field" *ngIf="otpSent">
+            <label>Step 2: Enter 6-Digit OTP</label>
+            <input type="text" [(ngModel)]="otpCode" placeholder="e.g., 123456" maxlength="6" />
+          </div>
+        </div>
+
+        <div class="toast success" *ngIf="otpStatus">{{ otpStatus }}</div>
+
         <button class="saffron-btn" (click)="unlockAndView()" [disabled]="isUnlocking">
-          {{ isUnlocking ? 'Verifying & Decrypting...' : 'Unlock & View Safely' }}
+          {{ isUnlocking ? 'Verifying OTP & Decrypting...' : 'Unlock & View Safely' }}
         </button>
 
         <div class="toast error" *ngIf="openError">{{ openError }}</div>
