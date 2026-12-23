@@ -416,10 +416,47 @@
 
         <div class="toast error" *ngIf="openError">{{ openError }}</div>
 
-        <div class="viewer-wrapper" *ngIf="isDecrypted" (contextmenu)="$event.preventDefault()">
+        <!-- <div class="viewer-wrapper" *ngIf="isDecrypted" (contextmenu)="$event.preventDefault()">
           <div class="viewer-header">
             <span>Viewing: <strong>{{ openedDocName }}</strong> (Protected RAM Canvas)</span>
             <div class="viewer-actions">
+              <button class="outline-btn" (click)="printViaPangoShield()">Print Safely via PangoShield</button>
+              <button class="danger-btn" (click)="closeViewer()">Close &amp; Wipe RAM</button>
+            </div>
+          </div>
+
+          <div class="canvas-container" [class.blurred]="isBlurred">
+            <canvas #viewerCanvas></canvas>
+            <div class="blackout-overlay" *ngIf="isBlurred">
+              Screen hidden for privacy — return to this tab to continue viewing.
+            </div>
+          </div>
+        </div> -->
+
+        <div class="viewer-wrapper" *ngIf="isDecrypted" (contextmenu)="$event.preventDefault()">
+          <div class="viewer-header">
+            <span>
+              Viewing: <strong>{{ openedDocName }}</strong>
+              <span *ngIf="isPdf"> • Page {{ pdfPage }} of {{ pdfTotalPages }}</span>
+              (Protected RAM Canvas)
+            </span>
+            <div class="viewer-actions">
+              <button
+                class="outline-btn"
+                *ngIf="isPdf && pdfTotalPages > 1"
+                (click)="prevPdfPage()"
+                [disabled]="pdfPage <= 1 || isRenderingPage"
+              >
+                ← Prev
+              </button>
+              <button
+                class="outline-btn"
+                *ngIf="isPdf && pdfTotalPages > 1"
+                (click)="nextPdfPage()"
+                [disabled]="pdfPage >= pdfTotalPages || isRenderingPage"
+              >
+                Next →
+              </button>
               <button class="outline-btn" (click)="printViaPangoShield()">Print Safely via PangoShield</button>
               <button class="danger-btn" (click)="closeViewer()">Close &amp; Wipe RAM</button>
             </div>
