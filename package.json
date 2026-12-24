@@ -19,9 +19,11 @@
     "@angular/router": "^21.2.0",
     "@angular/service-worker": "^21.2.0",
     "firebase": "^13.5.1",
+    "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@angular/build": "^21.2.34",

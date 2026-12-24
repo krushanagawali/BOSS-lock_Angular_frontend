@@ -959,10 +959,15 @@
 
 
 
+// 
+
+
 import { Component, OnInit, HostListener, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as pdfjsLib from 'pdfjs-dist';
+import * as mammoth from 'mammoth';
+import * as XLSX from 'xlsx';
 import { CryptoService } from './crypto.service';
 import { AuthService } from './auth.service';
 import {
@@ -1023,11 +1028,13 @@ export class App implements OnInit {
   openedDocName = '';
   openedMimeType = '';
 
-  // PDF.js state (lives only in volatile browser RAM)
+  // Pagination state (shared across PDF, DOCX, XLSX, TXT in volatile RAM)
   private pdfLoadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
   private pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
+  private textPages: string[][] = [];
   private currentWatermarkText = '';
-  isPdf = false;
+  private previewKind: 'pdf' | 'text-pages' | 'image' | 'fallback' = 'fallback';
+  isPdf = false; // Controls showing the ← Prev / Next → buttons in app.html
   pdfPage = 1;
   pdfTotalPages = 0;
   isRenderingPage = false;
@@ -1203,7 +1210,6 @@ export class App implements OnInit {
       this.lastCapsuleId = data.capsule_id;
       this.openCapsuleId = data.capsule_id;
 
-      // Save metadata ONLY to Firestore (survives Render sleep/restarts)
       await this.ledgerService.saveRecord({
         capsule_id: data.capsule_id,
         doc_name: this.selectedFile.name,
@@ -1244,13 +1250,12 @@ export class App implements OnInit {
     URL.revokeObjectURL(url);
   }
 
-  // --- TAB 2: MY RECORDS (LOAD FROM FIRESTORE & MERGE LIVE RAM STATUS) ---
+  // --- TAB 2: MY RECORDS ---
   async loadRecords(): Promise<void> {
     this.isLoadingRecords = true;
     try {
       const firestoreList = await this.ledgerService.loadAllRecords();
 
-      // Sync any live Burn Receipts or blocked counts from Rust RAM if awake
       try {
         const res = await fetch(`${this.API_URL}/api/records`);
         if (res.ok) {
@@ -1275,7 +1280,7 @@ export class App implements OnInit {
           }
         }
       } catch {
-        // Render may be sleeping — Firestore still displays your full persistent ledger!
+        // Render may be sleeping — Firestore still displays your full persistent ledger
       }
 
       this.records = firestoreList;
@@ -1356,11 +1361,9 @@ export class App implements OnInit {
     this.closeViewer();
 
     try {
-      // 1. Verify real OTP with Firebase and get signed proof token
       const idToken = await this.authService.verifyOtpAndGetToken(this.otpCode);
       const mobileHash = await this.cryptoService.hashText(this.openMobile.trim());
 
-      // 2. Request Half B from Rust Blind Relay with OTP proof
       const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/unlock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1400,7 +1403,9 @@ export class App implements OnInit {
   private async renderDecryptedBlob(blob: Blob): Promise<void> {
     const nameLower = this.openedDocName.toLowerCase();
 
+    // 1. PDF -> PDF.js page-by-page watermarked canvas
     if (blob.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
+      this.previewKind = 'pdf';
       this.isPdf = true;
       const arrayBuffer = await blob.arrayBuffer();
       this.pdfLoadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
@@ -1411,25 +1416,124 @@ export class App implements OnInit {
       return;
     }
 
-    this.isPdf = false;
-    this.pdfTotalPages = 0;
-
-    if (blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(nameLower)) {
+    // 2. Images -> Watermarked canvas
+    if (blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(nameLower)) {
+      this.previewKind = 'image';
+      this.isPdf = false;
+      this.pdfTotalPages = 0;
       this.drawImageCanvas(blob);
       return;
     }
 
-    if (
-      blob.type.startsWith('text/') ||
-      blob.type === 'application/json' ||
-      /\.(txt|csv|json|md|log|xml|html|css|js|ts|py|rs|sql)$/i.test(nameLower)
-    ) {
-      const text = await blob.text();
-      this.drawTextCanvas(text);
+    // 3. Word Documents (.docx) -> mammoth text extraction in RAM + paginated watermarked canvas
+    if (nameLower.endsWith('.docx') || blob.type.includes('wordprocessingml')) {
+      const arrayBuffer = await blob.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      this.setupPaginatedText(result.value || '(Empty Word document)', `DOCX Preview: ${this.openedDocName}`);
       return;
     }
 
+    // 4. Spreadsheets (.xlsx, .xls, .csv) -> SheetJS table preview in RAM + paginated watermarked canvas
+    if (/\.(xlsx|xls|csv)$/i.test(nameLower) || blob.type.includes('spreadsheet')) {
+      const arrayBuffer = await blob.arrayBuffer();
+      const wb = XLSX.read(arrayBuffer, { type: 'array' });
+      const lines: string[] = [];
+      for (const sheetName of wb.SheetNames) {
+        lines.push(`=== Sheet: ${sheetName} ===`);
+        const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[sheetName], { header: 1 });
+        for (const row of rows) {
+          lines.push(row.map((cell) => String(cell ?? '')).join('  |  '));
+        }
+        lines.push('');
+      }
+      this.setupPaginatedText(lines.join('\n') || '(Empty spreadsheet)', `Spreadsheet Preview: ${this.openedDocName}`);
+      return;
+    }
+
+    // 5. Text / JSON / Code / Markdown / Log -> Paginated watermarked canvas
+    if (
+      blob.type.startsWith('text/') ||
+      blob.type === 'application/json' ||
+      /\.(txt|json|md|log|xml|html|css|js|ts|py|rs|sql)$/i.test(nameLower)
+    ) {
+      const text = await blob.text();
+      this.setupPaginatedText(text || '(Empty text file)', `RAM Text Preview: ${this.openedDocName}`);
+      return;
+    }
+
+    // 6. Any other binary file -> Watermarked metadata card
+    this.previewKind = 'fallback';
+    this.isPdf = false;
+    this.pdfTotalPages = 0;
     this.drawFallbackCanvas(blob);
+  }
+
+  private setupPaginatedText(rawText: string, headerTitle: string): void {
+    const wrappedLines: string[] = [];
+    const maxChars = 90;
+
+    for (const rawLine of rawText.split(/\r?\n/)) {
+      if (rawLine.length <= maxChars) {
+        wrappedLines.push(rawLine);
+      } else {
+        for (let i = 0; i < rawLine.length; i += maxChars) {
+          wrappedLines.push(rawLine.slice(i, i + maxChars));
+        }
+      }
+    }
+
+    const linesPerPage = 38;
+    this.textPages = [];
+    for (let i = 0; i < wrappedLines.length; i += linesPerPage) {
+      const slice = wrappedLines.slice(i, i + linesPerPage);
+      this.textPages.push([headerTitle, '─'.repeat(70), ...slice]);
+    }
+    if (this.textPages.length === 0) {
+      this.textPages.push([headerTitle, '─'.repeat(70), '(No readable text found)']);
+    }
+
+    this.previewKind = 'text-pages';
+    this.isPdf = true; // Reuses the existing ← Prev / Next → buttons in app.html
+    this.pdfTotalPages = this.textPages.length;
+    this.pdfPage = 1;
+    this.renderTextPage(1);
+  }
+
+  private renderTextPage(pageNum: number): void {
+    const canvas = this.viewerCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const lines = this.textPages[pageNum - 1] || [];
+    const width = 800;
+    const lineHeight = 22;
+    const height = Math.max(420, lines.length * lineHeight + 50);
+
+    canvas.width = width;
+    canvas.height = height;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+
+    lines.forEach((line, idx) => {
+      if (idx === 0) {
+        ctx.fillStyle = '#0B2545';
+        ctx.font = 'bold 14px Segoe UI, sans-serif';
+      } else if (idx === 1) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '12px Consolas, monospace';
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '13px Consolas, monospace';
+      }
+      ctx.fillText(line, 24, 34 + idx * lineHeight);
+    });
+
+    if (this.dynamicWatermark) {
+      this.applyWatermarkOverlay(ctx, width, height, this.currentWatermarkText);
+    }
+    this.cdr.detectChanges();
   }
 
   async renderPdfPage(pageNum: number): Promise<void> {
@@ -1471,15 +1575,23 @@ export class App implements OnInit {
   }
 
   async prevPdfPage(): Promise<void> {
-    if (!this.pdfDoc || this.pdfPage <= 1 || this.isRenderingPage) return;
+    if (this.pdfPage <= 1 || this.isRenderingPage) return;
     this.pdfPage -= 1;
-    await this.renderPdfPage(this.pdfPage);
+    if (this.previewKind === 'pdf') {
+      await this.renderPdfPage(this.pdfPage);
+    } else if (this.previewKind === 'text-pages') {
+      this.renderTextPage(this.pdfPage);
+    }
   }
 
   async nextPdfPage(): Promise<void> {
-    if (!this.pdfDoc || this.pdfPage >= this.pdfTotalPages || this.isRenderingPage) return;
+    if (this.pdfPage >= this.pdfTotalPages || this.isRenderingPage) return;
     this.pdfPage += 1;
-    await this.renderPdfPage(this.pdfPage);
+    if (this.previewKind === 'pdf') {
+      await this.renderPdfPage(this.pdfPage);
+    } else if (this.previewKind === 'text-pages') {
+      this.renderTextPage(this.pdfPage);
+    }
   }
 
   private drawImageCanvas(blob: Blob): void {
@@ -1509,39 +1621,6 @@ export class App implements OnInit {
     img.src = url;
   }
 
-  private drawTextCanvas(content: string): void {
-    const canvas = this.viewerCanvas?.nativeElement;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const lines = content.split(/\r?\n/).slice(0, 60);
-    const width = 760;
-    const lineHeight = 22;
-    const height = Math.max(260, lines.length * lineHeight + 70);
-
-    canvas.width = width;
-    canvas.height = height;
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 14px Segoe UI, sans-serif';
-    ctx.fillText(`RAM Text Preview: ${this.openedDocName}`, 24, 30);
-
-    ctx.fillStyle = '#334155';
-    ctx.font = '13px Consolas, monospace';
-    lines.forEach((line, idx) => {
-      ctx.fillText(line.slice(0, 95), 24, 60 + idx * lineHeight);
-    });
-
-    if (this.dynamicWatermark) {
-      this.applyWatermarkOverlay(ctx, width, height, this.currentWatermarkText);
-    }
-    this.cdr.detectChanges();
-  }
-
   private drawFallbackCanvas(blob: Blob): void {
     const canvas = this.viewerCanvas?.nativeElement;
     if (!canvas) return;
@@ -1560,7 +1639,7 @@ export class App implements OnInit {
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '14px Segoe UI, sans-serif';
     ctx.fillText(`Size: ${this.formatFileSize(blob.size)}  •  Type: ${this.openedMimeType || 'binary/octet-stream'}`, 40, 168);
-    ctx.fillText('Tip: Export Office files (.docx/.pptx/.xlsx) as PDF for page-by-page preview.', 40, 206);
+    ctx.fillText('Binary archive/media format verified inside RAM.', 40, 206);
 
     if (this.dynamicWatermark) {
       this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, this.currentWatermarkText);
@@ -1594,6 +1673,8 @@ export class App implements OnInit {
       this.pdfLoadingTask = null;
     }
     this.pdfDoc = null;
+    this.textPages = [];
+    this.previewKind = 'fallback';
     this.isPdf = false;
     this.pdfPage = 1;
     this.pdfTotalPages = 0;
