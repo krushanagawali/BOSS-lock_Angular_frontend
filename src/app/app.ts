@@ -2894,7 +2894,7 @@ export class App implements OnInit, OnDestroy {
   private pdfLoadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
   private pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   private textPages: string[][] = [];
-  private currentRecipientLabel = '';
+  currentRecipientLabel = '';
   private currentImageBlob: Blob | null = null;
   private previewKind: 'pdf' | 'text-pages' | 'image' | 'fallback' = 'fallback';
   isPdf = false;
