@@ -436,6 +436,35 @@
           </div>
         </div>
 
+<div class="share-card" style="margin: 12px 0;">
+          <div class="share-card-header">
+            <div>
+              <h3>CipherLock Inbox (Received for Me)</h3>
+              <p class="share-subtitle">Load capsules sent directly to your mobile number</p>
+            </div>
+            <button class="share-btn-accent" (click)="checkMyInbox()" [disabled]="isLoadingInbox">
+              {{ isLoadingInbox ? 'Checking...' : 'Check Inbox' }}
+            </button>
+          </div>
+
+          <div class="share-hint" *ngIf="inboxStatus">{{ inboxStatus }}</div>
+
+          <div *ngIf="inboxItems.length > 0" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
+            <div *ngFor="let item of inboxItems" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc;">
+              <div style="font-size: 12px;">
+                <strong>{{ item.doc_name }}</strong><br />
+                <span style="color: #64748b;">{{ item.capsule_id }} • {{ item.purpose_note }}</span>
+              </div>
+              <button class="share-btn-primary" style="padding: 6px 12px; font-size: 12px;" (click)="selectInboxItem(item)">
+                Load Capsule
+              </button>
+            </div>
+          </div>
+        </div>
+
+
+
+
         <div class="field" style="margin-top: 14px;">
           <label>Select .cplock File</label>
           <input type="file" accept=".cplock,.json" (change)="onCplockSelected($event)" />
