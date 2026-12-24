@@ -257,30 +257,47 @@
 
 
 
-       <div *ngIf="lastCplockFile" style="margin-top: 14px; padding: 14px; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0;">
-  <div style="margin-bottom: 10px; font-size: 13px; color: #14532d;">
-    <strong>Ready for App-to-App Share:</strong><br />
-    <span>File: <code>{{ lastCplockFile.name }}</code></span><br />
-    <span>Capsule ID: <code>{{ lastCapsuleId }}</code></span>
-  </div>
-  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-    <button class="primary-btn" style="padding: 8px 14px; font-size: 13px;" (click)="shareViaApp()">
-      Share via App (WhatsApp / Telegram / Mail)
-    </button>
-    <button class="outline-btn" style="padding: 8px 14px; font-size: 13px;" (click)="downloadLastCplock()">
-      Download .cplock
-    </button>
-    <button class="outline-btn" style="padding: 8px 14px; font-size: 13px;" (click)="copyShareMessage()">
-      {{ copiedShare ? 'Copied!' : 'Copy ID & Link' }}
-    </button>
-    <button class="danger-btn" style="padding: 8px 14px; font-size: 13px;" (click)="clearLastShare()">
-      Clear
-    </button>
-  </div>
-  <div *ngIf="shareHint" style="margin-top: 8px; font-size: 12px; color: #0f172a;">
-    {{ shareHint }}
-  </div>
-</div>
+      <!-- App-to-App & CipherLock-to-CipherLock Share Card -->
+        <div class="share-card" *ngIf="lastCplockFile">
+          <div class="share-card-header">
+            <div>
+              <h3>Ready for App-to-App Share</h3>
+              <p class="share-subtitle">Send this encrypted capsule directly — Half B stays in RAM</p>
+            </div>
+            <span class="share-badge">AES-256-GCM</span>
+          </div>
+
+          <div class="share-meta">
+            <div class="share-meta-row">
+              <span class="meta-label">File</span>
+              <code class="meta-value">{{ lastCplockFile.name }}</code>
+            </div>
+            <div class="share-meta-row">
+              <span class="meta-label">Capsule ID</span>
+              <code class="meta-value">{{ lastCapsuleId }}</code>
+            </div>
+          </div>
+
+          <div class="share-actions">
+            <button class="share-btn-primary" (click)="shareViaApp()">
+              Share via App (WhatsApp / Telegram / Mail)
+            </button>
+            <button class="share-btn-accent" (click)="openInCipherLock()">
+              CipherLock → CipherLock
+            </button>
+            <button class="share-btn-outline" (click)="downloadLastCplock()">
+              Download .cplock
+            </button>
+            <button class="share-btn-outline" (click)="copyShareMessage()">
+              {{ copiedShare ? 'Copied!' : 'Copy ID & Link' }}
+            </button>
+            <button class="share-btn-danger" (click)="clearLastShare()">
+              Clear
+            </button>
+          </div>
+
+          <div class="share-hint" *ngIf="shareHint">{{ shareHint }}</div>
+        </div>
 
 
 

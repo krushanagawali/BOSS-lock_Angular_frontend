@@ -965,6 +965,11 @@
 // 
 
 
+// 
+
+
+
+
 import { Component, OnInit, HostListener, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1185,7 +1190,7 @@ export class App implements OnInit {
     }
   }
 
-  // --- TAB 1: LOCK & PREPARE APP-TO-APP SHARE ---
+  // --- TAB 1: LOCK & PREPARE APP-TO-APP SHARE (INSTANT UI) ---
   async lockAndSend(): Promise<void> {
     if (!this.selectedFile || !this.recipientName.trim() || !this.mobile.trim()) {
       this.errorMessage = 'Please select a file and enter both recipient name and mobile number.';
@@ -1200,25 +1205,29 @@ export class App implements OnInit {
 
     try {
       const originalName = this.selectedFile.name;
+      const recipientName = this.recipientName.trim();
+      const recipientMobile = this.mobile.trim();
+      const purpose = this.purposeNote.trim() || 'Shared document';
+
       const split = await this.cryptoService.encryptAndSplit(
         this.selectedFile,
-        this.recipientName.trim(),
-        this.mobile.trim(),
-        this.purposeNote.trim() || 'Shared document',
+        recipientName,
+        recipientMobile,
+        purpose,
         this.ttlMinutes
       );
 
-      this.statusMessage = 'Sending Half B to Rust volatile RAM...';
+      this.statusMessage = 'Securing Half B in Rust volatile RAM...';
 
       const res = await fetch(`${this.API_URL}/api/capsules`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           doc_name: originalName,
-          recipient_name: this.recipientName.trim(),
+          recipient_name: recipientName,
           masked_mobile: split.maskedMobile,
           allowed_mobile_hash: split.mobileHash,
-          purpose_note: this.purposeNote.trim() || 'Shared document',
+          purpose_note: purpose,
           half_b: split.halfBHex,
           ttl_minutes: Number(this.ttlMinutes),
         }),
@@ -1228,26 +1237,12 @@ export class App implements OnInit {
 
       const data = await res.json();
       const capsuleId = data.capsule_id;
-      this.lastCapsuleId = capsuleId;
-      this.openCapsuleId = capsuleId;
 
-      // Save metadata ONLY to Firestore (survives Render sleep/restarts)
-      await this.ledgerService.saveRecord({
-        capsule_id: capsuleId,
-        doc_name: originalName,
-        recipient_name: this.recipientName.trim(),
-        masked_mobile: split.maskedMobile,
-        purpose_note: this.purposeNote.trim() || 'Shared document',
-        status: 'Active',
-        open_count: 0,
-        blocked_attempts: 0,
-        expires_at: data.expires_at,
-        created_at: new Date().toISOString(),
-      });
-
-      // Keep the encrypted .cplock file in RAM for 1-tap App-to-App sharing
+      // Show App-to-App Share card IMMEDIATELY (don't wait for Firestore/loadRecords)
       const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
       const shareFilename = `${safeName}_${capsuleId}.cplock`;
+      this.lastCapsuleId = capsuleId;
+      this.openCapsuleId = capsuleId;
       this.lastCplockFile = new File([split.envelopeJson], shareFilename, {
         type: 'application/octet-stream',
       });
@@ -1259,19 +1254,46 @@ export class App implements OnInit {
         `Open securely with your mobile OTP:\n${this.shareLink}\n\n` +
         `(Select the attached .cplock file when opening.)`;
 
-      this.statusMessage = `Locked! Capsule ID: ${capsuleId}. Tap "Share via App" below to send the encrypted file directly.`;
+      this.statusMessage = `Locked! Capsule ID: ${capsuleId}. Ready to share.`;
       this.selectedFile = null;
       this.recipientName = '';
       this.mobile = '';
       this.purposeNote = '';
+      this.isLocking = false;
+      this.cdr.detectChanges();
 
-      await this.loadRecords();
+      // Save metadata & refresh ledger in the background (non-blocking)
+      this.ledgerService
+        .saveRecord({
+          capsule_id: capsuleId,
+          doc_name: originalName,
+          recipient_name: recipientName,
+          masked_mobile: split.maskedMobile,
+          purpose_note: purpose,
+          status: 'Active',
+          open_count: 0,
+          blocked_attempts: 0,
+          expires_at: data.expires_at,
+          created_at: new Date().toISOString(),
+        })
+        .then(() => this.loadRecords())
+        .catch(() => {});
     } catch (err: any) {
       this.errorMessage = err.message || 'Something went wrong while locking the file.';
       this.statusMessage = '';
-    } finally {
       this.isLocking = false;
     }
+  }
+
+  // CipherLock-to-CipherLock direct handoff (same app / RAM-to-RAM)
+  openInCipherLock(): void {
+    if (!this.lastCplockFile || !this.lastCapsuleId) return;
+    this.activeTab = 'open';
+    this.openCapsuleId = this.lastCapsuleId;
+    this.selectedCplockFile = this.lastCplockFile;
+    this.openError = '';
+    this.otpStatus = '';
+    this.cdr.detectChanges();
   }
 
   async shareViaApp(): Promise<void> {
