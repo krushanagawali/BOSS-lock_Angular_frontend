@@ -962,6 +962,9 @@
 // 
 
 
+// 
+
+
 import { Component, OnInit, HostListener, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -988,6 +991,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 })
 export class App implements OnInit {
   private readonly API_URL = 'https://boss-lock-rust-backend.onrender.com';
+  private readonly APP_BASE_URL = 'https://boss-lock-angular-frontend.krushanagawali9.workers.dev';
 
   @ViewChild('viewerCanvas') viewerCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
@@ -996,7 +1000,7 @@ export class App implements OnInit {
   searchQuery = '';
   isDragOver = false;
 
-  // Tab 1: Send & Lock
+  // Tab 1: Send & Lock + App-to-App Share
   selectedFile: File | null = null;
   recipientName = '';
   mobile = '';
@@ -1008,6 +1012,11 @@ export class App implements OnInit {
   statusMessage = '';
   errorMessage = '';
   lastCapsuleId = '';
+  lastCplockFile: File | null = null;
+  shareMessageText = '';
+  shareLink = '';
+  copiedShare = false;
+  shareHint = '';
 
   // Tab 2: My Records (Persistent via Firestore)
   records: RecordEntry[] = [];
@@ -1034,7 +1043,7 @@ export class App implements OnInit {
   private textPages: string[][] = [];
   private currentWatermarkText = '';
   private previewKind: 'pdf' | 'text-pages' | 'image' | 'fallback' = 'fallback';
-  isPdf = false; // Controls showing the ← Prev / Next → buttons in app.html
+  isPdf = false;
   pdfPage = 1;
   pdfTotalPages = 0;
   isRenderingPage = false;
@@ -1048,6 +1057,14 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     this.loadRecords();
+
+    // Pre-fill Capsule ID automatically if opened from a shared link (?id=cp_...)
+    const params = new URLSearchParams(window.location.search);
+    const sharedId = params.get('id')?.trim();
+    if (sharedId) {
+      this.activeTab = 'open';
+      this.openCapsuleId = sharedId;
+    }
   }
 
   // --- LIVE DASHBOARD KPI GETTERS ---
@@ -1168,7 +1185,7 @@ export class App implements OnInit {
     }
   }
 
-  // --- TAB 1: LOCK & SEND ---
+  // --- TAB 1: LOCK & PREPARE APP-TO-APP SHARE ---
   async lockAndSend(): Promise<void> {
     if (!this.selectedFile || !this.recipientName.trim() || !this.mobile.trim()) {
       this.errorMessage = 'Please select a file and enter both recipient name and mobile number.';
@@ -1177,9 +1194,12 @@ export class App implements OnInit {
 
     this.isLocking = true;
     this.errorMessage = '';
+    this.shareHint = '';
+    this.copiedShare = false;
     this.statusMessage = 'Encrypting inside browser RAM...';
 
     try {
+      const originalName = this.selectedFile.name;
       const split = await this.cryptoService.encryptAndSplit(
         this.selectedFile,
         this.recipientName.trim(),
@@ -1194,7 +1214,7 @@ export class App implements OnInit {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          doc_name: this.selectedFile.name,
+          doc_name: originalName,
           recipient_name: this.recipientName.trim(),
           masked_mobile: split.maskedMobile,
           allowed_mobile_hash: split.mobileHash,
@@ -1207,12 +1227,14 @@ export class App implements OnInit {
       if (!res.ok) throw new Error('Could not reach Rust backend on Render.');
 
       const data = await res.json();
-      this.lastCapsuleId = data.capsule_id;
-      this.openCapsuleId = data.capsule_id;
+      const capsuleId = data.capsule_id;
+      this.lastCapsuleId = capsuleId;
+      this.openCapsuleId = capsuleId;
 
+      // Save metadata ONLY to Firestore (survives Render sleep/restarts)
       await this.ledgerService.saveRecord({
-        capsule_id: data.capsule_id,
-        doc_name: this.selectedFile.name,
+        capsule_id: capsuleId,
+        doc_name: originalName,
         recipient_name: this.recipientName.trim(),
         masked_mobile: split.maskedMobile,
         purpose_note: this.purposeNote.trim() || 'Shared document',
@@ -1223,9 +1245,21 @@ export class App implements OnInit {
         created_at: new Date().toISOString(),
       });
 
-      this.downloadCplock(split.envelopeJson, `${this.selectedFile.name}.cplock`);
+      // Keep the encrypted .cplock file in RAM for 1-tap App-to-App sharing
+      const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const shareFilename = `${safeName}_${capsuleId}.cplock`;
+      this.lastCplockFile = new File([split.envelopeJson], shareFilename, {
+        type: 'application/octet-stream',
+      });
 
-      this.statusMessage = `Locked! Capsule ID: ${data.capsule_id}. Metadata saved to Firestore & .cplock downloaded.`;
+      this.shareLink = `${this.APP_BASE_URL}/?id=${encodeURIComponent(capsuleId)}`;
+      this.shareMessageText =
+        `Protected document shared via CipherLock.\n` +
+        `Capsule ID: ${capsuleId}\n` +
+        `Open securely with your mobile OTP:\n${this.shareLink}\n\n` +
+        `(Select the attached .cplock file when opening.)`;
+
+      this.statusMessage = `Locked! Capsule ID: ${capsuleId}. Tap "Share via App" below to send the encrypted file directly.`;
       this.selectedFile = null;
       this.recipientName = '';
       this.mobile = '';
@@ -1240,14 +1274,70 @@ export class App implements OnInit {
     }
   }
 
-  private downloadCplock(jsonContent: string, filename: string): void {
-    const blob = new Blob([jsonContent], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+  async shareViaApp(): Promise<void> {
+    if (!this.lastCplockFile) return;
+    this.shareHint = '';
+
+    const nav = navigator as any;
+    const shareData = {
+      title: `CipherLock Capsule (${this.lastCapsuleId})`,
+      text: this.shareMessageText,
+      files: [this.lastCplockFile],
+    };
+
+    try {
+      if (nav.canShare && nav.canShare({ files: [this.lastCplockFile] })) {
+        await nav.share(shareData);
+        this.shareHint = 'Shared via app! Your recipient just needs to open the link, select the .cplock file, and verify OTP.';
+        return;
+      }
+
+      if (nav.share) {
+        this.downloadLastCplock();
+        await nav.share({
+          title: shareData.title,
+          text: shareData.text,
+        });
+        this.shareHint = 'Link shared via app & .cplock downloaded to attach manually.';
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return; // User simply closed the share sheet
+    }
+
+    // Desktop fallback: download file + copy message
+    this.downloadLastCplock();
+    await this.copyShareMessage();
+    this.shareHint = 'Your browser does not support native file sharing — .cplock downloaded & message copied!';
+  }
+
+  downloadLastCplock(): void {
+    if (!this.lastCplockFile) return;
+    const url = URL.createObjectURL(this.lastCplockFile);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
+    a.download = this.lastCplockFile.name;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async copyShareMessage(): Promise<void> {
+    if (!this.shareMessageText) return;
+    try {
+      await navigator.clipboard.writeText(this.shareMessageText);
+      this.copiedShare = true;
+      setTimeout(() => (this.copiedShare = false), 2500);
+    } catch {
+      this.shareHint = 'Could not copy automatically — copy the Capsule ID manually.';
+    }
+  }
+
+  clearLastShare(): void {
+    this.lastCplockFile = null;
+    this.shareMessageText = '';
+    this.shareLink = '';
+    this.shareHint = '';
+    this.copiedShare = false;
   }
 
   // --- TAB 2: MY RECORDS ---
@@ -1323,6 +1413,11 @@ export class App implements OnInit {
     if (input.files && input.files.length > 0) {
       this.selectedCplockFile = input.files[0];
       this.openError = '';
+      // Auto-fill Capsule ID if filename contains _cp_xxxxxxxx
+      const match = this.selectedCplockFile.name.match(/(cp_[a-zA-Z0-9]+)/);
+      if (match && !this.openCapsuleId.trim()) {
+        this.openCapsuleId = match[1];
+      }
     }
   }
 
@@ -1403,7 +1498,6 @@ export class App implements OnInit {
   private async renderDecryptedBlob(blob: Blob): Promise<void> {
     const nameLower = this.openedDocName.toLowerCase();
 
-    // 1. PDF -> PDF.js page-by-page watermarked canvas
     if (blob.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
       this.previewKind = 'pdf';
       this.isPdf = true;
@@ -1416,7 +1510,6 @@ export class App implements OnInit {
       return;
     }
 
-    // 2. Images -> Watermarked canvas
     if (blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(nameLower)) {
       this.previewKind = 'image';
       this.isPdf = false;
@@ -1425,7 +1518,6 @@ export class App implements OnInit {
       return;
     }
 
-    // 3. Word Documents (.docx) -> mammoth text extraction in RAM + paginated watermarked canvas
     if (nameLower.endsWith('.docx') || blob.type.includes('wordprocessingml')) {
       const arrayBuffer = await blob.arrayBuffer();
       const result = await mammoth.extractRawText({ arrayBuffer });
@@ -1433,7 +1525,6 @@ export class App implements OnInit {
       return;
     }
 
-    // 4. Spreadsheets (.xlsx, .xls, .csv) -> SheetJS table preview in RAM + paginated watermarked canvas
     if (/\.(xlsx|xls|csv)$/i.test(nameLower) || blob.type.includes('spreadsheet')) {
       const arrayBuffer = await blob.arrayBuffer();
       const wb = XLSX.read(arrayBuffer, { type: 'array' });
@@ -1450,7 +1541,6 @@ export class App implements OnInit {
       return;
     }
 
-    // 5. Text / JSON / Code / Markdown / Log -> Paginated watermarked canvas
     if (
       blob.type.startsWith('text/') ||
       blob.type === 'application/json' ||
@@ -1461,7 +1551,6 @@ export class App implements OnInit {
       return;
     }
 
-    // 6. Any other binary file -> Watermarked metadata card
     this.previewKind = 'fallback';
     this.isPdf = false;
     this.pdfTotalPages = 0;
@@ -1493,7 +1582,7 @@ export class App implements OnInit {
     }
 
     this.previewKind = 'text-pages';
-    this.isPdf = true; // Reuses the existing ← Prev / Next → buttons in app.html
+    this.isPdf = true;
     this.pdfTotalPages = this.textPages.length;
     this.pdfPage = 1;
     this.renderTextPage(1);
@@ -1704,6 +1793,7 @@ export class App implements OnInit {
       }
     }
     this.closeViewer();
+    this.clearLastShare();
     await this.loadRecords();
     this.statusMessage = 'Panic Revoke complete: all active Half B keys wiped from RAM.';
   }

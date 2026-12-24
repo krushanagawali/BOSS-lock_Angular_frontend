@@ -255,6 +255,35 @@
           <div class="toast error" *ngIf="errorMessage">{{ errorMessage }}</div>
         </div>
 
+
+
+        <div class="alert-success" *ngIf="lastCplockFile" style="margin-top: 12px;">
+          <div style="margin-bottom: 10px;">
+            <strong>Ready for App-to-App Share:</strong><br />
+            <span>File: <code>{{ lastCplockFile.name }}</code></span><br />
+            <span>Capsule ID: <code>{{ lastCapsuleId }}</code></span>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="primary-btn" (click)="shareViaApp()">
+              Share via App (WhatsApp / Telegram / Mail)
+            </button>
+            <button class="outline-btn" (click)="downloadLastCplock()">
+              Download .cplock
+            </button>
+            <button class="outline-btn" (click)="copyShareMessage()">
+              {{ copiedShare ? 'Copied!' : 'Copy ID & Link' }}
+            </button>
+            <button class="danger-btn" (click)="clearLastShare()">
+              Clear
+            </button>
+          </div>
+          <div *ngIf="shareHint" style="margin-top: 8px; font-size: 13px; color: #0f172a;">
+            {{ shareHint }}
+          </div>
+        </div>
+
+        
+
         <div class="panel">
           <h2>Recent Activity</h2>
           <p class="panel-sub">Live status of sent capsules</p>
