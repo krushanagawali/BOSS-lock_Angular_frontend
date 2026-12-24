@@ -257,32 +257,32 @@
 
 
 
-        <div class="alert-success" *ngIf="lastCplockFile" style="margin-top: 12px;">
-          <div style="margin-bottom: 10px;">
-            <strong>Ready for App-to-App Share:</strong><br />
-            <span>File: <code>{{ lastCplockFile.name }}</code></span><br />
-            <span>Capsule ID: <code>{{ lastCapsuleId }}</code></span>
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button class="primary-btn" (click)="shareViaApp()">
-              Share via App (WhatsApp / Telegram / Mail)
-            </button>
-            <button class="outline-btn" (click)="downloadLastCplock()">
-              Download .cplock
-            </button>
-            <button class="outline-btn" (click)="copyShareMessage()">
-              {{ copiedShare ? 'Copied!' : 'Copy ID & Link' }}
-            </button>
-            <button class="danger-btn" (click)="clearLastShare()">
-              Clear
-            </button>
-          </div>
-          <div *ngIf="shareHint" style="margin-top: 8px; font-size: 13px; color: #0f172a;">
-            {{ shareHint }}
-          </div>
-        </div>
+       <div *ngIf="lastCplockFile" style="margin-top: 14px; padding: 14px; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0;">
+  <div style="margin-bottom: 10px; font-size: 13px; color: #14532d;">
+    <strong>Ready for App-to-App Share:</strong><br />
+    <span>File: <code>{{ lastCplockFile.name }}</code></span><br />
+    <span>Capsule ID: <code>{{ lastCapsuleId }}</code></span>
+  </div>
+  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    <button class="primary-btn" style="padding: 8px 14px; font-size: 13px;" (click)="shareViaApp()">
+      Share via App (WhatsApp / Telegram / Mail)
+    </button>
+    <button class="outline-btn" style="padding: 8px 14px; font-size: 13px;" (click)="downloadLastCplock()">
+      Download .cplock
+    </button>
+    <button class="outline-btn" style="padding: 8px 14px; font-size: 13px;" (click)="copyShareMessage()">
+      {{ copiedShare ? 'Copied!' : 'Copy ID & Link' }}
+    </button>
+    <button class="danger-btn" style="padding: 8px 14px; font-size: 13px;" (click)="clearLastShare()">
+      Clear
+    </button>
+  </div>
+  <div *ngIf="shareHint" style="margin-top: 8px; font-size: 12px; color: #0f172a;">
+    {{ shareHint }}
+  </div>
+</div>
 
-        
+
 
         <div class="panel">
           <h2>Recent Activity</h2>
