@@ -1,268 +1,150 @@
-<div class="dashboard-layout">
-  <!-- LEFT NAVY SIDEBAR -->
+<!-- Floating Toast Notifications -->
+<div class="toast-stack">
+  <div
+    *ngFor="let t of toasts"
+    class="toast-item"
+    [ngClass]="'toast-' + t.type"
+    (click)="dismissToast(t.id)"
+  >
+    {{ t.text }}
+  </div>
+</div>
+
+<div class="app-shell">
+  <!-- Sidebar -->
   <aside class="sidebar">
-    <div class="brand-box">
-      <div class="brand-icon">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
-          <rect x="9" y="10" width="6" height="5" rx="1"/>
-          <path d="M10 10V8a2 2 0 114 0v2"/>
-        </svg>
-      </div>
+    <div class="brand">
+      <div class="brand-logo">CL</div>
       <div>
-        <div class="brand-title">CipherLock</div>
+        <div class="brand-name">CipherLock</div>
         <div class="brand-sub">Zero-Knowledge Vault</div>
-        <div class="brand-org">by Bharat Online Safety Services</div>
       </div>
     </div>
 
-    <nav class="side-nav">
-      <button [class.active]="activeTab === 'send'" (click)="activeTab = 'send'">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
-        </svg>
-        <span>Send &amp; Lock</span>
+    <nav class="nav-menu">
+      <button class="nav-item" [class.active]="activeTab === 'send'" (click)="activeTab = 'send'">
+        Send & Lock
       </button>
-
-      <button [class.active]="activeTab === 'records'" (click)="activeTab = 'records'; loadRecords()">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-          <polyline points="14 2 14 8 20 8"/>
-          <line x1="8" y1="13" x2="16" y2="13"/>
-          <line x1="8" y1="17" x2="14" y2="17"/>
-        </svg>
-        <span>My Records</span>
-        <span class="nav-count">{{ records.length }}</span>
+      <button class="nav-item" [class.active]="activeTab === 'records'" (click)="activeTab = 'records'">
+        My Records
+        <span class="nav-badge" *ngIf="records.length > 0">{{ records.length }}</span>
       </button>
-
-      <button [class.active]="activeTab === 'open'" (click)="activeTab = 'open'">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="11" width="18" height="11" rx="2"/>
-          <path d="M7 11V7a5 5 0 019.9-1"/>
-        </svg>
-        <span>Open a File</span>
+      <button class="nav-item" [class.active]="activeTab === 'open'" (click)="activeTab = 'open'">
+        Open a File
       </button>
-
-      <button [class.active]="activeTab === 'vault'" (click)="activeTab = 'vault'; loadRecords()">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          <line x1="12" y1="8" x2="12" y2="12"/>
-          <circle cx="12" cy="16" r="0.5" fill="currentColor"/>
-        </svg>
-        <span>Alerts &amp; Vault</span>
-        <span class="alert-dot" *ngIf="totalBlockedAttempts > 0"></span>
+      <button class="nav-item" [class.active]="activeTab === 'vault'" (click)="activeTab = 'vault'">
+        Alerts & Vault
       </button>
     </nav>
 
     <div class="sidebar-footer">
-      <div class="footer-status">
+      <div class="security-pill">
         <span class="dot-green"></span>
-        <span>AES-256-GCM RAM-Only Security</span>
+        AES-256-GCM RAM-Only Security
       </div>
-      <div class="footer-meta">Volatile RAM • PWA v2.1</div>
     </div>
   </aside>
 
-  <!-- RIGHT MAIN CONTENT -->
-  <div class="main-area">
-    <div class="tricolor-bar">
-      <span class="tc-saffron"></span>
-      <span class="tc-white"></span>
-      <span class="tc-green"></span>
-    </div>
-
+  <!-- Main Content -->
+  <main class="main-content">
     <header class="topbar">
-      <div class="search-box">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#94a3b8" stroke-width="2">
-          <circle cx="11" cy="11" r="8"/>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <input
-          type="text"
-          [(ngModel)]="searchQuery"
-          placeholder="Search records, capsules, or receipts..."
-        />
-        <kbd>⌘K</kbd>
+      <div>
+        <h1>CipherLock Dashboard</h1>
+        <p class="subtitle">Securely lock, verify, and auto-destroy sensitive documents inside browser RAM</p>
       </div>
-
-      <div class="topbar-right">
-        <div class="relay-pill">
-          <span class="pulse-dot"></span>
-          <span>RAM-Only Relay Active</span>
-        </div>
-        <button class="icon-btn" (click)="activeTab = 'vault'" title="Alerts">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-            <path d="M13.73 21a2 2 0 01-3.46 0"/>
-          </svg>
-          <span class="bell-dot" *ngIf="totalBlockedAttempts > 0"></span>
-        </button>
-        <div class="admin-profile">
-          <div class="avatar-circle">A</div>
-          <div class="admin-text">
-            <strong>Admin</strong>
-            <span><i class="online-dot"></i> Online</span>
-          </div>
-        </div>
-      </div>
+      <div class="topbar-badge">RAM-Only Relay Active</div>
     </header>
 
-    <main class="content">
-      <div class="page-heading">
-        <h1>CipherLock Dashboard</h1>
-        <p>Securely lock, verify, and auto-destroy sensitive documents inside browser RAM</p>
+    <!-- KPI Row -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Capsules</div>
+        <div class="kpi-value">{{ activeCapsules.length }}</div>
+        <div class="kpi-note green-text">Live in RAM</div>
       </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Blocked Attempts</div>
+        <div class="kpi-value">{{ totalBlockedAttempts }}</div>
+        <div class="kpi-note red-text">Real-time logged & blocked</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Burn Receipts</div>
+        <div class="kpi-value">{{ burnReceiptsCount }}</div>
+        <div class="kpi-note">Ed25519 destruction proof</div>
+      </div>
+    </section>
 
-      <!-- 3 KPI SUMMARY CARDS -->
-      <section class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span>Active Capsules</span>
-            <div class="kpi-icon green-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="11" width="18" height="11" rx="2"/>
-                <path d="M7 11V7a5 5 0 0110 0v4"/>
-              </svg>
-            </div>
-          </div>
-          <div class="kpi-body">
-            <div>
-              <div class="kpi-value">{{ activeCapsules.length }} <span class="live-dot-sm"></span></div>
-              <span class="trend-chip">+ Live in RAM</span>
-            </div>
-            <svg class="sparkline" viewBox="0 0 100 32" fill="none">
-              <path d="M2 28 C20 26, 28 14, 46 18 C64 22, 74 6, 98 10" stroke="#138808" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-          </div>
-        </div>
+    <!-- TAB 1: SEND & LOCK -->
+    <section *ngIf="activeTab === 'send'" class="tab-grid">
+      <div class="card">
+        <h2>Send & Lock Document</h2>
+        <p class="card-sub">Encrypt inside browser RAM before sharing</p>
 
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span>Blocked Attempts</span>
-            <div class="kpi-icon red-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-              </svg>
-            </div>
+        <div
+          class="dropzone"
+          [class.drag-over]="isDragOver"
+          (click)="triggerFileInput()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave($event)"
+          (drop)="onDrop($event)"
+        >
+          <input #fileInput type="file" hidden (change)="onFileSelected($event)" />
+          <div *ngIf="!selectedFile">
+            <strong>Drag & drop PDF, DOCX, XLSX, image, or text here</strong>
+            <div class="drop-sub">or <span class="link-text">Browse files</span> (AES-256-GCM in RAM)</div>
           </div>
-          <div class="kpi-body">
-            <div>
-              <div class="kpi-value">{{ totalBlockedAttempts }}</div>
-              <span class="kpi-sub">Real-time logged &amp; blocked</span>
-            </div>
-            <svg class="sparkline" viewBox="0 0 100 32" fill="none">
-              <path d="M2 10 C22 12, 34 22, 54 18 C72 14, 80 26, 98 28" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
+          <div *ngIf="selectedFile">
+            <strong>{{ selectedFile.name }}</strong>
+            <div class="drop-sub">{{ formatFileSize(selectedFile.size) }} • Ready to encrypt</div>
           </div>
         </div>
 
-        <div class="kpi-card">
-          <div class="kpi-head">
-            <span>Burn Receipts</span>
-            <div class="kpi-icon saffron-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 2c.5 3.5-2 5.5-2 9a4 4 0 008 0c0-2-1-4-2-5 0 2-1 3-2 3 0-3-2-5-2-7z"/>
-              </svg>
-            </div>
-          </div>
-          <div class="kpi-body">
-            <div>
-              <div class="kpi-value">{{ burnReceiptsCount }}</div>
-              <span class="kpi-sub">Ed25519 signed destruction proof</span>
-            </div>
-            <svg class="sparkline" viewBox="0 0 100 32" fill="none">
-              <path d="M2 28 C25 22, 42 18, 62 14 C78 10, 88 8, 98 4" stroke="#FF6B00" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 1: SEND & LOCK -->
-      <section class="two-col" *ngIf="activeTab === 'send'">
-        <div class="panel">
-          <h2>Send &amp; Lock Document</h2>
-          <p class="panel-sub">Encrypt inside browser RAM before sharing</p>
-
-          <div
-            class="dropzone"
-            [class.drag-over]="isDragOver"
-            (click)="triggerFileInput()"
-            (dragover)="onDragOver($event)"
-            (dragleave)="onDragLeave($event)"
-            (drop)="onDrop($event)"
-          >
-            <input #fileInput type="file" hidden (change)="onFileSelected($event)" />
-            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#94a3b8" stroke-width="1.8">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            <div class="drop-title">Drag &amp; drop PDF, image, or document here</div>
-            <div class="drop-sub">or <span class="browse-link">Browse files</span> (Max 50MB, AES-256-GCM)</div>
-          </div>
-
-          <div class="selected-chip" *ngIf="selectedFile">
-            <span class="file-name">📄 {{ selectedFile.name }} ({{ formatFileSize(selectedFile.size) }})</span>
-            <span class="ready-tag">✓ Ready</span>
-          </div>
-
-          <div class="form-grid">
-            <div class="field">
-              <label>Recipient Name</label>
-              <input type="text" [(ngModel)]="recipientName" placeholder="e.g., Rahul Sharma" />
-            </div>
-            <div class="field">
-              <label>Recipient Mobile Number</label>
-              <input type="tel" [(ngModel)]="mobile" placeholder="e.g., +91 98765 43210" />
-            </div>
-          </div>
-
-          <div class="form-grid">
-            <div class="field">
-              <label>Purpose Note</label>
-              <input type="text" [(ngModel)]="purposeNote" placeholder="e.g., Home Loan Verification" />
-            </div>
-            <div class="field">
-              <label>Auto-Destroy Timer</label>
-              <select [(ngModel)]="ttlMinutes">
-                <option [value]="5">5 Minutes (Test)</option>
-                <option [value]="60">1 Hour (Recommended)</option>
-                <option [value]="1440">24 Hours</option>
-                <option [value]="10080">7 Days</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="toggle-section-label">Added Security Toggles</div>
-          <div class="toggle-row">
-            <label class="toggle-card">
-              <span>Dynamic Watermark</span>
-              <input type="checkbox" [(ngModel)]="dynamicWatermark" />
-              <span class="switch"></span>
-            </label>
-            <label class="toggle-card">
-              <span>One-Time View</span>
-              <input type="checkbox" [(ngModel)]="oneTimeView" />
-              <span class="switch"></span>
-            </label>
-          </div>
-
-          <button class="saffron-btn" (click)="lockAndSend()" [disabled]="isLocking">
-            {{ isLocking ? 'Encrypting & Locking...' : '🔒 Lock & Generate .cplock' }}
-          </button>
-
-          <div class="toast success" *ngIf="statusMessage">{{ statusMessage }}</div>
-          <div class="toast error" *ngIf="errorMessage">{{ errorMessage }}</div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Recipient Name</span>
+            <input type="text" [(ngModel)]="recipientName" placeholder="e.g., Rahul Sharma" />
+          </label>
+          <label class="field">
+            <span>Recipient Mobile Number</span>
+            <input type="tel" [(ngModel)]="mobile" placeholder="e.g., +91 98765 43210" />
+          </label>
+          <label class="field">
+            <span>Purpose Note</span>
+            <input type="text" [(ngModel)]="purposeNote" placeholder="e.g., Verification Copy" />
+          </label>
+          <label class="field">
+            <span>Auto-Destroy Timer</span>
+            <select [(ngModel)]="ttlMinutes">
+              <option [ngValue]="10">10 Minutes</option>
+              <option [ngValue]="60">1 Hour (Recommended)</option>
+              <option [ngValue]="360">6 Hours</option>
+              <option [ngValue]="1440">24 Hours</option>
+            </select>
+          </label>
         </div>
 
+        <div class="toggle-row">
+          <label class="toggle-item">
+            <input type="checkbox" [(ngModel)]="dynamicWatermark" />
+            <span>Dynamic Timestamped Watermark</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" [(ngModel)]="oneTimeView" />
+            <span>One-Time View (Burn After Open)</span>
+          </label>
+        </div>
 
+        <button class="btn-primary full-width" (click)="lockAndSend()" [disabled]="isLocking">
+          <span class="spinner" *ngIf="isLocking"></span>
+          {{ isLocking ? 'Encrypting & Locking...' : 'Lock & Generate .cplock' }}
+        </button>
 
-      <!-- App-to-App & CipherLock-to-CipherLock Share Card -->
+        <!-- App-to-App & CipherLock-to-CipherLock Share Card -->
         <div class="share-card" *ngIf="lastCplockFile">
           <div class="share-card-header">
             <div>
               <h3>Ready for App-to-App Share</h3>
-              <p class="share-subtitle">Send this encrypted capsule directly — Half B stays in RAM</p>
+              <p class="share-subtitle">Auto-clears from memory in 5 mins • Half B stays in RAM</p>
             </div>
             <span class="share-badge">AES-256-GCM</span>
           </div>
@@ -275,6 +157,7 @@
             <div class="share-meta-row">
               <span class="meta-label">Capsule ID</span>
               <code class="meta-value">{{ lastCapsuleId }}</code>
+              <button class="btn-mini" (click)="copyText(lastCapsuleId, 'Capsule ID')">Copy ID</button>
             </div>
           </div>
 
@@ -291,286 +174,272 @@
             <button class="share-btn-outline" (click)="copyShareMessage()">
               {{ copiedShare ? 'Copied!' : 'Copy ID & Link' }}
             </button>
-            <button class="share-btn-danger" (click)="clearLastShare()">
-              Clear
-            </button>
+            <button class="share-btn-danger" (click)="clearLastShare()">Clear</button>
           </div>
 
           <div class="share-hint" *ngIf="shareHint">{{ shareHint }}</div>
         </div>
+      </div>
 
-
-
-        <div class="panel">
-          <h2>Recent Activity</h2>
-          <p class="panel-sub">Live status of sent capsules</p>
-
-          <div class="empty-state" *ngIf="recentRecords.length === 0">
-            No capsules yet. Lock a document on the left to see live tracking here.
-          </div>
-
-          <div class="table-wrap" *ngIf="recentRecords.length > 0">
-            <table>
-              <thead>
-                <tr>
-                  <th>Document</th>
-                  <th>Recipient</th>
-                  <th>Expires In</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let rec of recentRecords">
-                  <td class="doc-cell" [title]="rec.doc_name">{{ rec.doc_name }}</td>
-                  <td>
-                    <div class="recipient-cell">
-                      <div class="initials">{{ getInitials(rec.recipient_name) }}</div>
-                      <div>
-                        <div class="rec-name">{{ rec.recipient_name }}</div>
-                        <div class="rec-mob">{{ rec.masked_mobile }}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="time-cell">
-                    <div>{{ getTimeLeftLabel(rec) }}</div>
-                    <div class="mini-bar" *ngIf="rec.status === 'Active'">
-                      <span class="mini-bar-fill"></span>
-                    </div>
-                  </td>
-                  <td>
-                    <span class="status-pill" [ngClass]="rec.status.toLowerCase()">{{ rec.status }}</span>
-                  </td>
-                  <td>
-                    <button
-                      class="outline-btn"
-                      *ngIf="rec.status === 'Active' || rec.status === 'Opened'"
-                      (click)="revokeCapsule(rec.capsule_id)"
-                    >
-                      Revoke
-                    </button>
-                    <button
-                      class="outline-btn"
-                      *ngIf="rec.burn_receipt"
-                      (click)="viewReceipt(rec)"
-                    >
-                      Burn Receipt
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <button class="view-all-link" (click)="activeTab = 'records'; loadRecords()">
-            View All Records →
-          </button>
-        </div>
-      </section>
-
-      <!-- TAB 2: MY RECORDS -->
-      <section class="panel" *ngIf="activeTab === 'records'">
-        <div class="panel-head-row">
+      <!-- Recent Activity Preview -->
+      <div class="card">
+        <div class="card-header-row">
           <div>
-            <h2>My Records Ledger</h2>
-            <p class="panel-sub">Complete searchable history of sent capsules &amp; signed burn receipts</p>
+            <h2>Recent Activity</h2>
+            <p class="card-sub">Live status of sent capsules</p>
           </div>
-          <button class="outline-btn" (click)="loadRecords()">Refresh</button>
+          <button class="btn-outline" (click)="activeTab = 'records'">View All →</button>
         </div>
 
-        <div class="table-wrap" *ngIf="filteredRecords.length > 0">
-          <table>
-            <thead>
-              <tr>
-                <th>Document / ID</th>
-                <th>Recipient</th>
-                <th>Purpose</th>
-                <th>Opens / Blocked</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let rec of filteredRecords">
-                <td>
-                  <div class="doc-cell">{{ rec.doc_name }}</div>
-                  <div class="rec-mob">{{ rec.capsule_id }}</div>
-                </td>
-                <td>
-                  <div class="recipient-cell">
-                    <div class="initials">{{ getInitials(rec.recipient_name) }}</div>
-                    <div>
-                      <div class="rec-name">{{ rec.recipient_name }}</div>
-                      <div class="rec-mob">{{ rec.masked_mobile }}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>{{ rec.purpose_note }}</td>
-                <td>{{ rec.open_count }} opened • <span class="blocked-txt">{{ rec.blocked_attempts }} blocked</span></td>
-                <td><span class="status-pill" [ngClass]="rec.status.toLowerCase()">{{ rec.status }}</span></td>
-                <td>
-                  <button class="outline-btn danger-outline" *ngIf="rec.status === 'Active' || rec.status === 'Opened'" (click)="revokeCapsule(rec.capsule_id)">Revoke</button>
-                  <button class="outline-btn" *ngIf="rec.burn_receipt" (click)="viewReceipt(rec)">Burn Receipt</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- TAB 3: OPEN A FILE + REAL OTP -->
-      <section class="panel" *ngIf="activeTab === 'open'">
-        <h2>Open a Locked Capsule</h2>
-        <p class="panel-sub">Verify your mobile number via SMS OTP to unlock Half B from your Rust server</p>
-
-        <div id="recaptcha-container"></div>
-
-        <div class="form-grid">
-          <div class="field">
-            <label>Capsule ID</label>
-            <input type="text" [(ngModel)]="openCapsuleId" placeholder="e.g., cp_a1b2c3d4" />
-          </div>
-          <div class="field">
-            <label>Your Mobile Number</label>
-            <input type="tel" [(ngModel)]="openMobile" placeholder="e.g., 9876543210" />
-          </div>
-        </div>
-
-<div class="share-card" style="margin: 12px 0;">
-          <div class="share-card-header">
-            <div>
-              <h3>CipherLock Inbox (Received for Me)</h3>
-              <p class="share-subtitle">Load capsules sent directly to your mobile number</p>
+        <div class="records-list">
+          <div
+            *ngFor="let rec of recentRecords"
+            class="record-row"
+            [class.record-expired]="isRecordExpired(rec)"
+          >
+            <div class="record-main">
+              <strong>{{ rec.doc_name }}</strong>
+              <span class="record-sub">{{ rec.recipient_name }} • {{ rec.masked_mobile }}</span>
             </div>
-            <button class="share-btn-accent" (click)="checkMyInbox()" [disabled]="isLoadingInbox">
-              {{ isLoadingInbox ? 'Checking...' : 'Check Inbox' }}
-            </button>
+            <div class="record-meta">
+              <span class="timer-pill">{{ getTimeLeftLabel(rec) }}</span>
+              <span class="status-pill" [ngClass]="'status-' + rec.status.toLowerCase()">
+                {{ rec.status }}
+              </span>
+              <button class="btn-mini" (click)="copyText(rec.capsule_id, 'Capsule ID')">Copy ID</button>
+            </div>
           </div>
+          <div *ngIf="recentRecords.length === 0" class="empty-state">
+            No capsules yet. Lock your first document to get started.
+          </div>
+        </div>
+      </div>
+    </section>
 
-          <div class="share-hint" *ngIf="inboxStatus">{{ inboxStatus }}</div>
+    <!-- TAB 2: MY RECORDS (Responsive Cards + Audit Trail) -->
+    <section *ngIf="activeTab === 'records'" class="card">
+      <div class="card-header-row">
+        <div>
+          <h2>My Records</h2>
+          <p class="card-sub">Persistent Firestore ledger with full Audit Trail & live countdowns</p>
+        </div>
+        <div class="header-actions">
+          <input
+            type="text"
+            class="search-input"
+            [(ngModel)]="searchQuery"
+            placeholder="Search doc, recipient, or ID..."
+          />
+          <button class="btn-outline" (click)="loadRecords()" [disabled]="isLoadingRecords">
+            {{ isLoadingRecords ? 'Refreshing...' : 'Refresh' }}
+          </button>
+          <button class="btn-outline" (click)="exportLedger()">Export JSON</button>
+        </div>
+      </div>
 
-          <div *ngIf="inboxItems.length > 0" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
-            <div *ngFor="let item of inboxItems" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc;">
-              <div style="font-size: 12px;">
-                <strong>{{ item.doc_name }}</strong><br />
-                <span style="color: #64748b;">{{ item.capsule_id }} • {{ item.purpose_note }}</span>
+      <div class="records-table-wrap">
+        <div
+          *ngFor="let rec of filteredRecords"
+          class="record-card"
+          [class.record-expired]="isRecordExpired(rec)"
+        >
+          <div class="record-card-top">
+            <div class="record-info">
+              <div class="avatar">{{ getInitials(rec.recipient_name) }}</div>
+              <div>
+                <strong>{{ rec.doc_name }}</strong>
+                <div class="record-sub">
+                  {{ rec.recipient_name }} ({{ rec.masked_mobile }}) • {{ rec.purpose_note }}
+                </div>
+                <div class="id-line">
+                  <code>{{ rec.capsule_id }}</code>
+                  <button class="btn-mini" (click)="copyText(rec.capsule_id, 'Capsule ID')">Copy ID</button>
+                  <span *ngIf="rec.one_time_view" class="tag-pill">1-Time</span>
+                </div>
               </div>
-              <button class="share-btn-primary" style="padding: 6px 12px; font-size: 12px;" (click)="selectInboxItem(item)">
-                Load Capsule
-              </button>
             </div>
-          </div>
-        </div>
 
-
-
-
-        <div class="field" style="margin-top: 14px;">
-          <label>Select .cplock File</label>
-          <input type="file" accept=".cplock,.json" (change)="onCplockSelected($event)" />
-        </div>
-
-        <div class="form-grid" *ngIf="!isDecrypted" style="margin-top: 14px;">
-          <div class="field">
-            <label>Step 1: Verify Phone Ownership</label>
-            <button class="outline-btn" type="button" (click)="requestOtp()" [disabled]="isSendingOtp" style="padding: 10px 12px;">
-              {{ isSendingOtp ? 'Sending OTP...' : (otpSent ? 'Resend 6-Digit OTP' : 'Send 6-Digit OTP') }}
-            </button>
-          </div>
-          <div class="field" *ngIf="otpSent">
-            <label>Step 2: Enter 6-Digit OTP</label>
-            <input type="text" [(ngModel)]="otpCode" placeholder="e.g., 123456" maxlength="6" />
-          </div>
-        </div>
-
-        <div class="toast success" *ngIf="otpStatus">{{ otpStatus }}</div>
-
-        <button class="saffron-btn" (click)="unlockAndView()" [disabled]="isUnlocking">
-          {{ isUnlocking ? 'Verifying OTP & Decrypting...' : 'Unlock & View Safely' }}
-        </button>
-
-        <div class="toast error" *ngIf="openError">{{ openError }}</div>
-
-        <!-- <div class="viewer-wrapper" *ngIf="isDecrypted" (contextmenu)="$event.preventDefault()">
-          <div class="viewer-header">
-            <span>Viewing: <strong>{{ openedDocName }}</strong> (Protected RAM Canvas)</span>
-            <div class="viewer-actions">
-              <button class="outline-btn" (click)="printViaPangoShield()">Print Safely via PangoShield</button>
-              <button class="danger-btn" (click)="closeViewer()">Close &amp; Wipe RAM</button>
-            </div>
-          </div>
-
-          <div class="canvas-container" [class.blurred]="isBlurred">
-            <canvas #viewerCanvas></canvas>
-            <div class="blackout-overlay" *ngIf="isBlurred">
-              Screen hidden for privacy — return to this tab to continue viewing.
-            </div>
-          </div>
-        </div> -->
-
-        <div class="viewer-wrapper" *ngIf="isDecrypted" (contextmenu)="$event.preventDefault()">
-          <div class="viewer-header">
-            <span>
-              Viewing: <strong>{{ openedDocName }}</strong>
-              <span *ngIf="isPdf"> • Page {{ pdfPage }} of {{ pdfTotalPages }}</span>
-              (Protected RAM Canvas)
-            </span>
-            <div class="viewer-actions">
-              <button
-                class="outline-btn"
-                *ngIf="isPdf && pdfTotalPages > 1"
-                (click)="prevPdfPage()"
-                [disabled]="pdfPage <= 1 || isRenderingPage"
-              >
-                ← Prev
+            <div class="record-controls">
+              <span class="timer-pill">{{ getTimeLeftLabel(rec) }}</span>
+              <span class="status-pill" [ngClass]="'status-' + rec.status.toLowerCase()">
+                {{ rec.status }}
+              </span>
+              <button class="btn-outline" (click)="toggleAuditTrail(rec.capsule_id)">
+                {{ expandedAuditId === rec.capsule_id ? 'Hide Audit' : 'Audit Trail' }}
               </button>
               <button
-                class="outline-btn"
-                *ngIf="isPdf && pdfTotalPages > 1"
-                (click)="nextPdfPage()"
-                [disabled]="pdfPage >= pdfTotalPages || isRenderingPage"
+                *ngIf="!isRecordExpired(rec)"
+                class="btn-danger"
+                (click)="revokeCapsule(rec.capsule_id)"
               >
-                Next →
+                Revoke
               </button>
-              <button class="outline-btn" (click)="printViaPangoShield()">Print Safely via PangoShield</button>
-              <button class="danger-btn" (click)="closeViewer()">Close &amp; Wipe RAM</button>
+              <button *ngIf="rec.burn_receipt" class="btn-outline" (click)="viewReceipt(rec)">
+                Burn Receipt
+              </button>
             </div>
           </div>
 
-          <div class="canvas-container" [class.blurred]="isBlurred">
-            <canvas #viewerCanvas></canvas>
-            <div class="blackout-overlay" *ngIf="isBlurred">
-              Screen hidden for privacy — return to this tab to continue viewing.
+          <!-- Expandable Sender-Side Audit Trail -->
+          <div class="audit-panel" *ngIf="expandedAuditId === rec.capsule_id">
+            <div class="audit-title">Audit Trail</div>
+            <div *ngFor="let ev of rec.audit_trail || []" class="audit-step">
+              <span class="audit-dot"></span>
+              <strong>{{ ev.event }}</strong>
+              <span class="audit-time">{{ ev.timestamp | date: 'short' }}</span>
+              <span class="audit-detail" *ngIf="ev.detail"> — {{ ev.detail }}</span>
+            </div>
+            <div *ngIf="!rec.audit_trail?.length" class="empty-state">
+              Created {{ rec.created_at | date: 'short' }}
             </div>
           </div>
         </div>
-      </section>
+        <div *ngIf="filteredRecords.length === 0" class="empty-state">
+          No matching records found.
+        </div>
+      </div>
+    </section>
 
-      <!-- TAB 4: ALERTS & VAULT -->
-      <section class="panel" *ngIf="activeTab === 'vault'">
-        <h2>Alerts &amp; Vault Controls</h2>
-        <p class="panel-sub">Unauthorized attempt logs, audit export, and emergency kill-switch</p>
+    <!-- TAB 3: OPEN A FILE -->
+    <section *ngIf="activeTab === 'open'" class="card">
+      <h2>Open a Locked Capsule</h2>
+      <p class="card-sub">Verify your mobile number via SMS OTP to unlock Half B from Rust volatile RAM</p>
 
-        <div class="vault-actions">
-          <button class="outline-btn" (click)="exportLedger()">Export Audit Ledger (JSON)</button>
-          <button class="danger-btn" (click)="panicRevokeAll()" [disabled]="activeCapsules.length === 0">
-            Panic Revoke All ({{ activeCapsules.length }} Active)
+      <div class="form-grid">
+        <label class="field">
+          <span>Capsule ID</span>
+          <input type="text" [(ngModel)]="openCapsuleId" placeholder="cp_xxxxxxxx" />
+        </label>
+        <label class="field">
+          <span>Your Mobile Number</span>
+          <input type="tel" [(ngModel)]="openMobile" placeholder="e.g., 9876543210" />
+        </label>
+      </div>
+
+      <!-- CipherLock Inbox Relay -->
+      <div class="share-card" style="margin: 14px 0;">
+        <div class="share-card-header">
+          <div>
+            <h3>CipherLock Inbox (Received for Me)</h3>
+            <p class="share-subtitle">Pull encrypted capsules sent directly to your mobile number</p>
+          </div>
+          <button
+            class="share-btn-accent"
+            (click)="checkMyInbox()"
+            [disabled]="isLoadingInbox || isFetchingChunks"
+          >
+            <span class="spinner" *ngIf="isLoadingInbox"></span>
+            {{ isLoadingInbox ? 'Checking...' : 'Check Inbox' }}
           </button>
         </div>
 
-        <h3 class="sub-heading">Unauthorized Attempt Alerts</h3>
-        <div class="empty-state" *ngIf="blockedAlerts.length === 0">
-          All clear — no blocked unlock attempts recorded.
+        <div class="share-hint" *ngIf="isFetchingChunks">
+          <span class="spinner dark-spinner"></span> {{ chunkProgressText }}
+        </div>
+        <div class="share-hint" *ngIf="inboxStatus && !isFetchingChunks">{{ inboxStatus }}</div>
+
+        <div *ngIf="inboxItems.length > 0" class="inbox-list">
+          <div *ngFor="let item of inboxItems" class="inbox-row">
+            <div>
+              <strong>{{ item.doc_name }}</strong>
+              <div class="record-sub">{{ item.capsule_id }} • {{ item.purpose_note }}</div>
+            </div>
+            <button
+              class="share-btn-primary"
+              (click)="selectInboxItem(item)"
+              [disabled]="isFetchingChunks"
+            >
+              Load Capsule
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <label class="field" style="margin-bottom: 12px;">
+        <span>Or Select .cplock File Manually</span>
+        <input type="file" accept=".cplock,.json" (change)="onCplockSelected($event)" />
+      </label>
+
+      <div id="recaptcha-container"></div>
+
+      <div class="otp-row">
+        <button class="btn-outline" (click)="requestOtp()" [disabled]="isSendingOtp || isUnlocking">
+          <span class="spinner dark-spinner" *ngIf="isSendingOtp"></span>
+          {{ isSendingOtp ? 'Sending OTP...' : 'Send 6-Digit OTP' }}
+        </button>
+        <input
+          *ngIf="otpSent"
+          type="text"
+          maxlength="6"
+          class="otp-input"
+          [(ngModel)]="otpCode"
+          placeholder="Enter 6-digit OTP"
+        />
+      </div>
+      <div class="share-hint" *ngIf="otpStatus">{{ otpStatus }}</div>
+
+      <button
+        class="btn-primary full-width"
+        style="margin-top: 12px;"
+        (click)="unlockAndView()"
+        [disabled]="isUnlocking || isFetchingChunks"
+      >
+        <span class="spinner" *ngIf="isUnlocking"></span>
+        {{ isUnlocking ? 'Verifying OTP & Decrypting...' : 'Unlock & View Safely' }}
+      </button>
+
+      <!-- Protected RAM Canvas Viewer -->
+      <div
+        class="viewer-shell"
+        *ngIf="isDecrypted"
+        (contextmenu)="$event.preventDefault()"
+      >
+        <div class="viewer-header">
+          <div>
+            <strong>Viewing: {{ openedDocName }}</strong>
+            <span class="verified-badge">
+              Verified: {{ currentRecipientLabel }} • {{ openedOneTime ? 'View 1 of 1' : 'View #' + openedViewCount }} • Expires in {{ viewerExpiresLabel }}
+            </span>
+          </div>
+          <div class="viewer-actions">
+            <button class="btn-outline" (click)="printViaPangoShield()">Print via PangoShield</button>
+            <button class="btn-danger" (click)="closeViewer()">Close & Wipe RAM</button>
+          </div>
         </div>
 
-        <div class="alert-card" *ngFor="let alert of blockedAlerts">
-          <div>
-            <strong>{{ alert.doc_name }} ({{ alert.capsule_id }})</strong>
-            <div class="rec-mob">Intended for: {{ alert.recipient_name }} ({{ alert.masked_mobile }}) • {{ alert.purpose_note }}</div>
-          </div>
-          <span class="status-pill revoked">{{ alert.blocked_attempts }} Blocked</span>
+        <div class="viewer-pagination" *ngIf="isPdf && pdfTotalPages > 1">
+          <button class="btn-outline" (click)="prevPdfPage()" [disabled]="pdfPage <= 1">← Prev</button>
+          <span>Page {{ pdfPage }} / {{ pdfTotalPages }}</span>
+          <button class="btn-outline" (click)="nextPdfPage()" [disabled]="pdfPage >= pdfTotalPages">Next →</button>
+          <span class="shortcut-hint">Keys: ← / → to flip • Esc to wipe RAM</span>
         </div>
-      </section>
-    </main>
-  </div>
+
+        <div class="canvas-protect" [class.blurred]="isBlurred">
+          <canvas #viewerCanvas></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ALERTS & VAULT -->
+    <section *ngIf="activeTab === 'vault'" class="card">
+      <div class="card-header-row">
+        <div>
+          <h2>Alerts & Vault Controls</h2>
+          <p class="card-sub">Monitor blocked access attempts and execute emergency key wipes</p>
+        </div>
+        <button class="btn-danger" (click)="panicRevokeAll()">Panic Revoke All Active</button>
+      </div>
+
+      <div *ngIf="blockedAlerts.length === 0" class="empty-state">
+        No blocked access attempts logged.
+      </div>
+      <div *ngFor="let alert of blockedAlerts" class="record-row">
+        <div>
+          <strong>{{ alert.doc_name }} ({{ alert.capsule_id }})</strong>
+          <div class="record-sub">Recipient: {{ alert.recipient_name }}</div>
+        </div>
+        <span class="status-pill status-revoked">{{ alert.blocked_attempts }} Blocked</span>
+      </div>
+    </section>
+  </main>
 </div>
