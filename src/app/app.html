@@ -13,7 +13,7 @@
 </div>
 
 <div class="app-shell">
-  <!-- Clean White Sidebar (BOSS Systematic Style) -->
+  <!-- Clean White Sidebar -->
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-logo" aria-hidden="true">
@@ -80,7 +80,7 @@
       <div class="secure-box">
         <div class="secure-box-title">Secure & Encrypted</div>
         <p class="secure-box-text">
-          Your files are encrypted inside browser RAM using AES-256-GCM. Half B stays in volatile RAM behind Firebase SMS OTP and wipes automatically on expiry or revoke.
+          Files are encrypted inside browser RAM using AES-256-GCM. Half B stays in volatile RAM behind Firebase SMS OTP and wipes automatically on expiry or revoke.
         </p>
       </div>
     </div>
@@ -93,7 +93,7 @@
         <h1>
           {{
             activeTab === 'send'
-              ? 'Lock and Send '
+              ? 'Lock and Send'
               : activeTab === 'records'
               ? 'My Records'
               : activeTab === 'open'
@@ -109,7 +109,7 @@
               ? 'Persistent Firestore ledger with live countdowns and audit trail'
               : activeTab === 'open'
               ? 'Verify your mobile number via SMS OTP to unlock Half B from RAM'
-              : 'Monitor blocked access attempts and execute emergency key wipes'
+              : 'Real-time intrusion log, vault health, and emergency key destruction'
           }}
         </p>
       </div>
@@ -130,7 +130,7 @@
 
     <!-- TAB 1: SYSTEMATIC 4-STEP SENDER DASHBOARD -->
     <section *ngIf="activeTab === 'send'" class="steps-grid">
-      <!-- STEP 1: UPLOAD DOCUMENTS -->
+      <!-- STEP 1 -->
       <div class="step-card">
         <h2 class="step-title">1. Upload Documents</h2>
         <div
@@ -162,7 +162,7 @@
         </div>
       </div>
 
-      <!-- STEP 2: DOCUMENT PREVIEW -->
+      <!-- STEP 2 -->
       <div class="step-card">
         <h2 class="step-title">2. Document Preview</h2>
         <div class="step-well" [class.step-well-filled]="!!selectedFile">
@@ -194,7 +194,7 @@
         </div>
       </div>
 
-      <!-- STEP 3: SECURITY SETTINGS -->
+      <!-- STEP 3 -->
       <div class="step-card">
         <h2 class="step-title">3. Security Settings</h2>
         <div class="step-well" [class.step-well-filled]="!!selectedFile">
@@ -246,7 +246,7 @@
         </div>
       </div>
 
-      <!-- STEP 4: SECURE CAPSULE & SHARE -->
+      <!-- STEP 4 -->
       <div class="step-card">
         <h2 class="step-title">4. Secure Capsule & Share</h2>
         <div class="step-well" [class.step-well-filled]="!!selectedFile || !!lastCplockFile">
@@ -272,13 +272,24 @@
                 <button class="btn-mini" (click)="copyText(lastCapsuleId, 'Capsule ID')">Copy</button>
               </div>
               <small class="code-file">{{ lastCplockFile.name }}</small>
+              <div class="delivery-pill" [ngClass]="'delivery-' + inboxDeliveryStatus">
+                {{
+                  inboxDeliveryStatus === 'delivered'
+                    ? 'Delivered to Receiver Inbox'
+                    : inboxDeliveryStatus === 'sending'
+                    ? 'Delivering to Receiver Inbox...'
+                    : inboxDeliveryStatus === 'failed'
+                    ? 'Inbox delivery failed — use Share via App'
+                    : ''
+                }}
+              </div>
             </div>
 
             <div class="capsule-actions">
               <button class="btn-dark full-width" (click)="shareViaApp()">
-                Share via App
+                Share via Device Apps
               </button>
-              <button class="btn-blue full-width" (click)="openInCipherLock()">
+              <button class="btn-blue full-width" (click)="notifyCipherLockRecipient()">
                 CipherLock → CipherLock
               </button>
               <div class="dual-actions">
@@ -315,6 +326,24 @@
         </div>
       </div>
 
+      <div class="filter-pills">
+        <button class="filter-pill" [class.active]="recordFilter === 'all'" (click)="recordFilter = 'all'">
+          All ({{ records.length }})
+        </button>
+        <button class="filter-pill" [class.active]="recordFilter === 'active'" (click)="recordFilter = 'active'">
+          Active ({{ activeCapsules.length }})
+        </button>
+        <button class="filter-pill" [class.active]="recordFilter === 'opened'" (click)="recordFilter = 'opened'">
+          Opened
+        </button>
+        <button class="filter-pill" [class.active]="recordFilter === 'expired'" (click)="recordFilter = 'expired'">
+          Expired ({{ expiredCapsules.length }})
+        </button>
+        <button class="filter-pill" [class.active]="recordFilter === 'revoked'" (click)="recordFilter = 'revoked'">
+          Revoked ({{ revokedCapsules.length }})
+        </button>
+      </div>
+
       <div class="records-list">
         <div
           *ngFor="let rec of filteredRecords"
@@ -333,14 +362,17 @@
                   <code>{{ rec.capsule_id }}</code>
                   <button class="btn-mini" (click)="copyText(rec.capsule_id, 'Capsule ID')">Copy ID</button>
                   <span *ngIf="rec.one_time_view" class="tag-pill">1-Time</span>
+                  <span *ngIf="rec.blocked_attempts > 0" class="blocked-inline-pill">
+                    {{ rec.blocked_attempts }} Blocked
+                  </span>
                 </div>
               </div>
             </div>
 
             <div class="record-controls">
               <span class="timer-pill">{{ getTimeLeftLabel(rec) }}</span>
-              <span class="status-pill" [ngClass]="'status-' + rec.status.toLowerCase()">
-                {{ rec.status }}
+              <span class="status-pill" [ngClass]="'status-' + getEffectiveStatus(rec).toLowerCase()">
+                {{ getEffectiveStatus(rec) }}
               </span>
               <button class="btn-outline btn-sm" (click)="toggleAuditTrail(rec.capsule_id)">
                 {{ expandedAuditId === rec.capsule_id ? 'Hide Audit' : 'Audit Trail' }}
@@ -377,7 +409,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: OPEN A FILE -->
+    <!-- TAB 3: OPEN A FILE (RECEIVER) -->
     <section *ngIf="activeTab === 'open'" class="panel-card">
       <div class="form-grid-2">
         <label class="field">
@@ -450,7 +482,6 @@
         </div>
       </div>
 
-      <div id="recaptcha-container"></div>
       <div class="share-hint" *ngIf="otpStatus">{{ otpStatus }}</div>
 
       <button
@@ -491,28 +522,122 @@
       </div>
     </section>
 
-    <!-- TAB 4: ALERTS & VAULT -->
-    <section *ngIf="activeTab === 'vault'" class="panel-card">
-      <div class="panel-header-row">
-        <div>
-          <strong>Security Alerts</strong>
-          <div class="record-sub">Blocked wrong-number attempts and emergency controls</div>
+    <!-- TAB 4: ALERTS & VAULT (10/10 SECURITY CENTER) -->
+    <section *ngIf="activeTab === 'vault'" class="vault-stack">
+      <!-- Vault Summary Strip -->
+      <div class="vault-kpi-grid">
+        <div class="vault-kpi-card">
+          <span class="vault-kpi-label">Vault Health</span>
+          <strong
+            class="vault-kpi-value"
+            [ngClass]="totalBlockedAttempts === 0 ? 'green-text' : 'red-text'"
+          >
+            {{ vaultHealthLabel }}
+          </strong>
+          <small class="record-sub">RAM-only key isolation active</small>
         </div>
-        <button class="btn-danger" (click)="panicRevokeAll()">Panic Revoke All Active</button>
+        <div class="vault-kpi-card">
+          <span class="vault-kpi-label">Active Keys in RAM</span>
+          <strong class="vault-kpi-value">{{ activeCapsules.length }}</strong>
+          <small class="record-sub">Auto-purge on expiry/revoke</small>
+        </div>
+        <div class="vault-kpi-card">
+          <span class="vault-kpi-label">Blocked Attempts</span>
+          <strong class="vault-kpi-value red-text">{{ totalBlockedAttempts }}</strong>
+          <small class="record-sub">{{ blockedAlerts.length }} capsule(s) targeted</small>
+        </div>
+        <div class="vault-kpi-card">
+          <span class="vault-kpi-label">Burn Receipts</span>
+          <strong class="vault-kpi-value">{{ burnReceiptsCount }}</strong>
+          <small class="record-sub">Signed destruction proof</small>
+        </div>
       </div>
 
-      <div *ngIf="blockedAlerts.length === 0" class="empty-state">
-        No blocked access attempts logged.
-      </div>
-      <div class="records-list" *ngIf="blockedAlerts.length > 0">
-        <div *ngFor="let alert of blockedAlerts" class="record-row">
-          <div class="record-text">
-            <strong>{{ alert.doc_name }} ({{ alert.capsule_id }})</strong>
-            <div class="record-sub">Recipient: {{ alert.recipient_name }}</div>
+      <!-- Emergency Controls -->
+      <div class="panel-card">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="section-h2">Emergency Vault Controls</h2>
+            <p class="record-sub">Immediately wipe Half B keys from Rust RAM and purge Firestore inbox chunks</p>
           </div>
-          <span class="status-pill status-revoked">{{ alert.blocked_attempts }} Blocked</span>
+          <div class="header-actions">
+            <button class="btn-outline btn-sm" (click)="exportSecurityReport()">Export Security Report</button>
+            <button
+              class="btn-danger btn-sm"
+              (click)="panicRevokeAll()"
+              [disabled]="isPanicRevoking || activeCapsules.length === 0"
+            >
+              <span class="spinner dark-spinner" *ngIf="isPanicRevoking"></span>
+              {{
+                isPanicRevoking
+                  ? 'Wiping Vault...'
+                  : confirmPanic
+                  ? 'Click Again to Confirm Wipe'
+                  : 'Panic Revoke All Active'
+              }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Security Incident Log -->
+      <div class="panel-card">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="section-h2">Intrusion & Blocked Access Log</h2>
+            <p class="record-sub">Every wrong mobile number or invalid OTP attempt recorded in real time</p>
+          </div>
+          <span class="status-pill" [ngClass]="securityIncidents.length > 0 ? 'status-revoked' : 'status-active'">
+            {{ securityIncidents.length }} Event(s)
+          </span>
+        </div>
+
+        <div *ngIf="securityIncidents.length === 0" class="empty-state">
+          All clear — no unauthorized access attempts logged.
+        </div>
+
+        <div class="records-list" *ngIf="securityIncidents.length > 0">
+          <div *ngFor="let inc of securityIncidents" class="incident-card">
+            <div class="incident-main">
+              <div class="incident-icon">!</div>
+              <div class="record-text">
+                <strong>{{ inc.doc_name }} <code>{{ inc.capsule_id }}</code></strong>
+                <div class="record-sub">
+                  Intended Recipient: {{ inc.recipient_name }} ({{ inc.masked_mobile }}) • {{ inc.timestamp | date: 'medium' }}
+                </div>
+                <div class="incident-detail">{{ inc.detail }}</div>
+              </div>
+            </div>
+            <div class="record-controls">
+              <button class="btn-outline btn-sm" (click)="jumpToRecordAudit(inc.capsule_id)">
+                Inspect Audit
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Burned Capsules / Receipts -->
+      <div class="panel-card">
+        <h2 class="section-h2" style="margin-bottom: 10px;">Destroyed Capsules & Burn Receipts</h2>
+        <div *ngIf="revokedCapsules.length === 0" class="empty-state">
+          No manually revoked capsules yet.
+        </div>
+        <div class="records-list" *ngIf="revokedCapsules.length > 0">
+          <div *ngFor="let rec of revokedCapsules" class="record-row">
+            <div class="record-text">
+              <strong>{{ rec.doc_name }}</strong>
+              <div class="record-sub">{{ rec.capsule_id }} • {{ rec.recipient_name }}</div>
+            </div>
+            <button *ngIf="rec.burn_receipt" class="btn-outline btn-sm" (click)="viewReceipt(rec)">
+              Download Burn Receipt
+            </button>
+          </div>
         </div>
       </div>
     </section>
   </main>
 </div>
+
+<!-- Permanently mounted so switching tabs never breaks Firebase reCAPTCHA -->
+<div id="recaptcha-container" style="position: fixed; bottom: 0; right: 0; z-index: 10000;"></div>
