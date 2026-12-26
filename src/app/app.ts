@@ -5671,36 +5671,72 @@ export class App implements OnInit, OnDestroy {
   }
 
   // Strictly calls device native Share Sheet (shows only apps installed on the user's device)
+  // async shareViaApp(): Promise<void> {
+  //   if (!this.lastCplockFile) return;
+  //   this.shareHint = '';
+
+  //   const nav = navigator as any;
+  //   const shareData = {
+  //     title: `CipherLock Capsule (${this.lastCapsuleId})`,
+  //     text: this.shareMessageText,
+  //     files: [this.lastCplockFile],
+  //   };
+
+  //   try {
+  //     if (nav.canShare && nav.canShare({ files: [this.lastCplockFile] })) {
+  //       await nav.share(shareData);
+  //       this.showToast('Opened device share sheet.', 'success');
+  //       return;
+  //     }
+  //     if (nav.share) {
+  //       this.downloadLastCplock();
+  //       await nav.share({ title: shareData.title, text: shareData.text });
+  //       this.shareHint = 'Opened device share sheet for the link & downloaded .cplock to attach.';
+  //       return;
+  //     }
+  //   } catch (err: any) {
+  //     if (err?.name === 'AbortError') return;
+  //   }
+
+  //   this.downloadLastCplock();
+  //   await this.copyShareMessage();
+  //   this.shareHint = 'Native app share sheets are supported on mobile Chrome/Safari — on desktop, .cplock has been downloaded & message copied!';
+  // }
+
+  // Strictly opens the device's native share sheet — NEVER downloads the file
   async shareViaApp(): Promise<void> {
     if (!this.lastCplockFile) return;
     this.shareHint = '';
 
     const nav = navigator as any;
-    const shareData = {
-      title: `CipherLock Capsule (${this.lastCapsuleId})`,
-      text: this.shareMessageText,
-      files: [this.lastCplockFile],
-    };
-
-    try {
-      if (nav.canShare && nav.canShare({ files: [this.lastCplockFile] })) {
-        await nav.share(shareData);
-        this.showToast('Opened device share sheet.', 'success');
-        return;
-      }
-      if (nav.share) {
-        this.downloadLastCplock();
-        await nav.share({ title: shareData.title, text: shareData.text });
-        this.shareHint = 'Opened device share sheet for the link & downloaded .cplock to attach.';
-        return;
-      }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+    if (!nav.share) {
+      this.showToast('Native device sharing is not supported by this browser. Open CipherLock on mobile Chrome/Safari.', 'error');
+      this.shareHint = 'Your current browser does not expose installed device apps for sharing.';
+      return;
     }
 
-    this.downloadLastCplock();
-    await this.copyShareMessage();
-    this.shareHint = 'Native app share sheets are supported on mobile Chrome/Safari — on desktop, .cplock has been downloaded & message copied!';
+    try {
+      // 1. Try sharing both the encrypted .cplock file + text/link
+      if (nav.canShare && nav.canShare({ files: [this.lastCplockFile] })) {
+        await nav.share({
+          title: `CipherLock Capsule (${this.lastCapsuleId})`,
+          text: this.shareMessageText,
+          files: [this.lastCplockFile],
+        });
+        this.showToast('Opened device share sheet with .cplock attached.', 'success');
+        return;
+      }
+
+      // 2. If the browser allows native sharing for text/link (without file download)
+      await nav.share({
+        title: `CipherLock Capsule (${this.lastCapsuleId})`,
+        text: this.shareMessageText,
+      });
+      this.showToast('Opened device share sheet.', 'success');
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return; // User closed the share sheet
+      this.showToast(err?.message || 'Could not open device share sheet.', 'error');
+    }
   }
 
   downloadLastCplock(): void {
