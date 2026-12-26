@@ -36,7 +36,7 @@
             <path d="m22 2-7 20-4-9-9-4Z"></path>
             <path d="M22 2 11 13"></path>
           </svg>
-          Send & Lock
+          Lock  &  Send
         </span>
       </button>
 
@@ -93,7 +93,7 @@
         <h1>
           {{
             activeTab === 'send'
-              ? 'Lock and Send'
+              ? 'Lock & Send'
               : activeTab === 'records'
               ? 'My Records'
               : activeTab === 'open'
@@ -482,7 +482,8 @@
       <div class="open-controls-grid">
         <label class="field">
           <span>Or Select .cplock File Manually</span>
-          <input type="file" accept=".cplock,.json" (change)="onCplockSelected($event)" />
+          <!-- <input type="file" accept=".cplock,.json" (change)="onCplockSelected($event)" /> -->
+           <input type="file" accept=".cplock,.txt,.json" (change)="onCplockSelected($event)" />
         </label>
         <div class="otp-box">
           <button class="btn-outline" (click)="requestOtp()" [disabled]="isSendingOtp || isUnlocking">

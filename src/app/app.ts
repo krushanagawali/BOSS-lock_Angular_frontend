@@ -5831,6 +5831,9 @@ export class App implements OnInit, OnDestroy {
   // }
 
 
+  // 
+  
+
   async shareViaApp(): Promise<void> {
     if (!this.lastCplockFile) return;
     this.shareHint = '';
@@ -5838,18 +5841,21 @@ export class App implements OnInit, OnDestroy {
     const nav = navigator as any;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-    // Desktop Windows Chrome blocks navigator.share() with NotAllowedError
     if (!isMobile || !nav.share) {
       await this.copyShareMessage();
-      this.shareHint = 'Native app share sheets are only available on mobile Chrome/Safari. Your Capsule ID & link have been copied — paste them into WhatsApp/Telegram/Mail.';
+      this.shareHint = 'Native app share sheets are only available on mobile Chrome/Safari. Your Capsule ID & link have been copied.';
       return;
     }
 
-    const shareableFile = new File(
-      [this.lastCplockFile],
-      this.lastCplockFile.name,
-      { type: 'text/plain' }
-    );
+    // Android Chrome blocks unknown extensions like ".cplock" even with text/plain MIME.
+    // Appending ".txt" passes Android's Web Share allowlist without changing the file content.
+    const shareName = this.lastCplockFile.name.endsWith('.txt')
+      ? this.lastCplockFile.name
+      : `${this.lastCplockFile.name}.txt`;
+
+    const shareableFile = new File([this.lastCplockFile], shareName, {
+      type: 'text/plain',
+    });
 
     const canShareFile =
       typeof nav.canShare === 'function' && nav.canShare({ files: [shareableFile] });
@@ -5867,11 +5873,10 @@ export class App implements OnInit, OnDestroy {
 
     try {
       await nav.share(payload);
-      this.showToast('Opened device share sheet.', 'success');
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      await this.copyShareMessage();
-      this.shareHint = 'Your browser blocked the native share sheet — Capsule ID & link copied instead.';
+      this.showToast(`Share blocked: ${err?.name || 'Error'} — ${err?.message || ''}`, 'error');
+      this.shareHint = `Android blocked file share (${err?.name}). Tap "Copy Link" or open from Android Chrome.`;
     }
   }
 
