@@ -109,10 +109,38 @@
 .well-empty strong { font-size: 15.5px; }
 .well-empty span { font-size: 12.5px; color: var(--muted); }
 
-.preview-summary { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding-top: 12px; }
+/* Step 2 Live Sender Document Preview */
+.preview-summary { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding-top: 6px; width: 100%; }
+.preview-loading { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 16px 0; }
+.sender-preview-img,
+.sender-preview-canvas {
+  width: 100%;
+  max-height: 250px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+.sender-preview-text {
+  width: 100%;
+  max-height: 230px;
+  overflow: auto;
+  text-align: left;
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--well);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: Consolas, monospace;
+  color: #1e293b;
+}
 .file-badge-icon { background: var(--blue-bg); color: var(--blue); border: 1px solid #bfdbfe; font-weight: 800; font-size: 12px; padding: 10px 14px; border-radius: 12px; }
 .preview-name { font-size: 13.5px; font-weight: 700; word-break: break-word; }
-.preview-meta-list { width: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.preview-meta-list { width: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .preview-meta-item { display: flex; justify-content: space-between; font-size: 12px; padding: 8px 10px; background: var(--well); border: 1px solid var(--border); border-radius: 8px; }
 .preview-meta-item span { color: var(--muted); }
 .green-text { color: var(--green); }

@@ -162,7 +162,7 @@
         </div>
       </div>
 
-      <!-- STEP 2 -->
+      <!-- STEP 2: LIVE DOCUMENT PREVIEW -->
       <div class="step-card">
         <h2 class="step-title">2. Document Preview</h2>
         <div class="step-well" [class.step-well-filled]="!!selectedFile">
@@ -172,18 +172,37 @@
           </div>
 
           <div *ngIf="selectedFile" class="preview-summary">
-            <div class="file-badge-icon">
+            <div *ngIf="senderPreviewLoading" class="preview-loading">
+              <span class="spinner dark-spinner"></span> Rendering preview...
+            </div>
+
+            <img
+              *ngIf="!senderPreviewLoading && senderPreviewKind === 'image'"
+              [src]="senderPreviewImageUrl"
+              alt="Document preview"
+              class="sender-preview-img"
+            />
+
+            <canvas
+              *ngIf="senderPreviewKind === 'pdf'"
+              #senderPreviewCanvas
+              class="sender-preview-canvas"
+            ></canvas>
+
+            <pre
+              *ngIf="!senderPreviewLoading && senderPreviewKind === 'text'"
+              class="sender-preview-text"
+            >{{ senderPreviewText }}</pre>
+
+            <div *ngIf="!senderPreviewLoading && senderPreviewKind === 'none'" class="file-badge-icon">
               {{ (selectedFile.name.split('.').pop() || 'FILE').toUpperCase() }}
             </div>
+
             <div class="preview-name">{{ selectedFile.name }}</div>
             <div class="preview-meta-list">
               <div class="preview-meta-item">
                 <span>File Size</span>
                 <strong>{{ formatFileSize(selectedFile.size) }}</strong>
-              </div>
-              <div class="preview-meta-item">
-                <span>Format</span>
-                <strong>{{ selectedFile.type || 'Binary Document' }}</strong>
               </div>
               <div class="preview-meta-item">
                 <span>Encryption</span>
@@ -522,9 +541,8 @@
       </div>
     </section>
 
-    <!-- TAB 4: ALERTS & VAULT (10/10 SECURITY CENTER) -->
+    <!-- TAB 4: ALERTS & VAULT -->
     <section *ngIf="activeTab === 'vault'" class="vault-stack">
-      <!-- Vault Summary Strip -->
       <div class="vault-kpi-grid">
         <div class="vault-kpi-card">
           <span class="vault-kpi-label">Vault Health</span>
@@ -553,7 +571,6 @@
         </div>
       </div>
 
-      <!-- Emergency Controls -->
       <div class="panel-card">
         <div class="panel-header-row">
           <div>
@@ -580,7 +597,6 @@
         </div>
       </div>
 
-      <!-- Security Incident Log -->
       <div class="panel-card">
         <div class="panel-header-row">
           <div>
@@ -617,7 +633,6 @@
         </div>
       </div>
 
-      <!-- Burned Capsules / Receipts -->
       <div class="panel-card">
         <h2 class="section-h2" style="margin-bottom: 10px;">Destroyed Capsules & Burn Receipts</h2>
         <div *ngIf="revokedCapsules.length === 0" class="empty-state">
