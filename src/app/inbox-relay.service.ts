@@ -113,6 +113,139 @@
 
 
 
+// import { Injectable } from '@angular/core';
+// import { getApp, getApps, initializeApp } from 'firebase/app';
+// import {
+//   collection,
+//   deleteDoc,
+//   doc,
+//   getDocs,
+//   getFirestore,
+//   query,
+//   setDoc,
+//   where,
+// } from 'firebase/firestore';
+
+// const firebaseConfig = {
+//   apiKey: 'AIzaSyABHm2A7wEN5kObRoDqeH6w9lIO4-k86oE',
+//   authDomain: 'cipherlock-1d1e6.firebaseapp.com',
+//   projectId: 'cipherlock-1d1e6',
+//   storageBucket: 'cipherlock-1d1e6.firebasestorage.app',
+//   messagingSenderId: '300738173691',
+//   appId: '1:300738173691:web:21861b5c83320002c6ae5e',
+//   measurementId: 'G-GZGNG9HS3R',
+// };
+
+// export interface InboxItem {
+//   capsule_id: string;
+//   doc_name: string;
+//   recipient_name: string;
+//   masked_mobile: string;
+//   recipient_mobile_hash: string;
+//   purpose_note: string;
+//   total_chunks: number;
+//   created_at: string;
+//   expires_at: string;
+// }
+
+// @Injectable({ providedIn: 'root' })
+// export class InboxRelayService {
+//   private app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+//   private db = getFirestore(this.app);
+
+//   private readonly INBOX_COL = 'cipherlock_inbox';
+//   private readonly CHUNKS_COL = 'cipherlock_inbox_chunks';
+//   private readonly CHUNK_SIZE = 700_000; // ~700 KB per chunk
+
+//   async sendToInbox(
+//     item: Omit<InboxItem, 'total_chunks' | 'created_at'>,
+//     envelopeJson: string
+//   ): Promise<void> {
+//     const totalChunks = Math.ceil(envelopeJson.length / this.CHUNK_SIZE);
+
+//     for (let i = 0; i < totalChunks; i++) {
+//       const slice = envelopeJson.slice(i * this.CHUNK_SIZE, (i + 1) * this.CHUNK_SIZE);
+//       const chunkRef = doc(this.db, this.CHUNKS_COL, `${item.capsule_id}_${i}`);
+//       await setDoc(chunkRef, {
+//         capsule_id: item.capsule_id,
+//         index: i,
+//         data: slice,
+//       });
+//     }
+
+//     const metaRef = doc(this.db, this.INBOX_COL, item.capsule_id);
+//     await setDoc(metaRef, {
+//       ...item,
+//       total_chunks: totalChunks,
+//       created_at: new Date().toISOString(),
+//     });
+//   }
+
+//   // Client-side sorting avoids requiring a Firestore composite index
+//   async getInboxForMobileHash(mobileHash: string): Promise<InboxItem[]> {
+//     const q = query(
+//       collection(this.db, this.INBOX_COL),
+//       where('recipient_mobile_hash', '==', mobileHash)
+//     );
+//     const snap = await getDocs(q);
+//     return snap.docs
+//       .map((d) => d.data() as InboxItem)
+//       .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+//   }
+
+//   // Reassemble encrypted .cplock blob in browser RAM with live progress callback
+//   async fetchEnvelopeFromInbox(
+//     capsuleId: string,
+//     totalChunks: number,
+//     onProgress?: (loaded: number, total: number) => void
+//   ): Promise<string> {
+//     const parts: string[] = [];
+//     for (let i = 0; i < totalChunks; i++) {
+//       onProgress?.(i + 1, totalChunks);
+//       const q = query(
+//         collection(this.db, this.CHUNKS_COL),
+//         where('capsule_id', '==', capsuleId),
+//         where('index', '==', i)
+//       );
+//       const snap = await getDocs(q);
+//       if (snap.empty) {
+//         throw new Error(`Missing encrypted chunk ${i + 1}/${totalChunks}.`);
+//       }
+//       parts.push(snap.docs[0].data()['data'] as string);
+//     }
+//     return parts.join('');
+//   }
+
+//   // Wipe inbox item & chunks on Revoke / Panic Revoke
+//   async deleteFromInbox(capsuleId: string): Promise<void> {
+//     const chunksQ = query(
+//       collection(this.db, this.CHUNKS_COL),
+//       where('capsule_id', '==', capsuleId)
+//     );
+//     const chunkSnap = await getDocs(chunksQ);
+//     for (const d of chunkSnap.docs) {
+//       await deleteDoc(d.ref).catch(() => {});
+//     }
+//     await deleteDoc(doc(this.db, this.INBOX_COL, capsuleId)).catch(() => {});
+//   }
+
+//   // Auto-expiry cleanup sweep to keep free 1 GiB Firestore quota clean
+//   async cleanupExpiredInbox(): Promise<number> {
+//     let cleaned = 0;
+//     const now = Date.now();
+//     const snap = await getDocs(collection(this.db, this.INBOX_COL));
+//     for (const d of snap.docs) {
+//       const item = d.data() as InboxItem;
+//       if (item.expires_at && new Date(item.expires_at).getTime() <= now) {
+//         await this.deleteFromInbox(item.capsule_id);
+//         cleaned++;
+//       }
+//     }
+//     return cleaned;
+//   }
+// }
+
+
 import { Injectable } from '@angular/core';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
@@ -139,10 +272,13 @@ const firebaseConfig = {
 export interface InboxItem {
   capsule_id: string;
   doc_name: string;
+  file_count?: number;
+  sender_name?: string;
   recipient_name: string;
   masked_mobile: string;
   recipient_mobile_hash: string;
   purpose_note: string;
+  pin_protected?: boolean;
   total_chunks: number;
   created_at: string;
   expires_at: string;
@@ -155,7 +291,7 @@ export class InboxRelayService {
 
   private readonly INBOX_COL = 'cipherlock_inbox';
   private readonly CHUNKS_COL = 'cipherlock_inbox_chunks';
-  private readonly CHUNK_SIZE = 700_000; // ~700 KB per chunk
+  private readonly CHUNK_SIZE = 700_000;
 
   async sendToInbox(
     item: Omit<InboxItem, 'total_chunks' | 'created_at'>,
@@ -181,7 +317,6 @@ export class InboxRelayService {
     });
   }
 
-  // Client-side sorting avoids requiring a Firestore composite index
   async getInboxForMobileHash(mobileHash: string): Promise<InboxItem[]> {
     const q = query(
       collection(this.db, this.INBOX_COL),
@@ -193,7 +328,6 @@ export class InboxRelayService {
       .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   }
 
-  // Reassemble encrypted .cplock blob in browser RAM with live progress callback
   async fetchEnvelopeFromInbox(
     capsuleId: string,
     totalChunks: number,
@@ -216,7 +350,6 @@ export class InboxRelayService {
     return parts.join('');
   }
 
-  // Wipe inbox item & chunks on Revoke / Panic Revoke
   async deleteFromInbox(capsuleId: string): Promise<void> {
     const chunksQ = query(
       collection(this.db, this.CHUNKS_COL),
@@ -229,7 +362,6 @@ export class InboxRelayService {
     await deleteDoc(doc(this.db, this.INBOX_COL, capsuleId)).catch(() => {});
   }
 
-  // Auto-expiry cleanup sweep to keep free 1 GiB Firestore quota clean
   async cleanupExpiredInbox(): Promise<number> {
     let cleaned = 0;
     const now = Date.now();
