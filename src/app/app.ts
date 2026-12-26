@@ -5742,53 +5742,95 @@ export class App implements OnInit, OnDestroy {
 
 
   // Strictly opens the device's native share sheet — NEVER downloads the file
+  // async shareViaApp(): Promise<void> {
+  //   if (!this.lastCplockFile) return;
+  //   this.shareHint = '';
+
+  //   const nav = navigator as any;
+  //   if (!nav.share) {
+  //     this.showToast('Native device sharing is not supported by this browser. Use Copy Link or Download.', 'info');
+  //     return;
+  //   }
+
+  //   // Re-wrap with a share-safe MIME type (text/plain) because browsers block application/octet-stream
+  //   const shareableFile = new File(
+  //     [this.lastCplockFile],
+  //     this.lastCplockFile.name,
+  //     { type: 'text/plain' }
+  //   );
+
+  //   // 1. Try sharing file + text first
+  //   if (nav.canShare && nav.canShare({ files: [shareableFile] })) {
+  //     try {
+  //       await nav.share({
+  //         title: `CipherLock Capsule (${this.lastCapsuleId})`,
+  //         text: this.shareMessageText,
+  //         files: [shareableFile],
+  //       });
+  //       this.showToast('Opened device share sheet with capsule attached.', 'success');
+  //       return;
+  //     } catch (err: any) {
+  //       if (err?.name === 'AbortError') return; // User cancelled share sheet
+  //       // Otherwise fall through to text/link-only share below
+  //     }
+  //   }
+
+  //   // 2. Fallback: share link + Capsule ID via device apps (no file download, no Permission denied)
+  //   try {
+  //     await nav.share({
+  //       title: `CipherLock Capsule (${this.lastCapsuleId})`,
+  //       text: this.shareMessageText,
+  //     });
+  //     this.showToast('Opened device share sheet (link & Capsule ID).', 'success');
+  //   } catch (err: any) {
+  //     if (err?.name === 'AbortError') return;
+  //     this.showToast('Could not open device share sheet. Use Copy Link instead.', 'error');
+  //   }
+  // }
+
+
   async shareViaApp(): Promise<void> {
     if (!this.lastCplockFile) return;
     this.shareHint = '';
 
     const nav = navigator as any;
     if (!nav.share) {
-      this.showToast('Native device sharing is not supported by this browser. Use Copy Link or Download.', 'info');
+      this.showToast('This browser does not support native app sharing. Use Copy Link instead.', 'info');
       return;
     }
 
-    // Re-wrap with a share-safe MIME type (text/plain) because browsers block application/octet-stream
     const shareableFile = new File(
       [this.lastCplockFile],
       this.lastCplockFile.name,
       { type: 'text/plain' }
     );
 
-    // 1. Try sharing file + text first
-    if (nav.canShare && nav.canShare({ files: [shareableFile] })) {
-      try {
-        await nav.share({
+    const canShareFile =
+      typeof nav.canShare === 'function' && nav.canShare({ files: [shareableFile] });
+
+    const payload = canShareFile
+      ? {
           title: `CipherLock Capsule (${this.lastCapsuleId})`,
           text: this.shareMessageText,
           files: [shareableFile],
-        });
-        this.showToast('Opened device share sheet with capsule attached.', 'success');
-        return;
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return; // User cancelled share sheet
-        // Otherwise fall through to text/link-only share below
-      }
-    }
+        }
+      : {
+          title: `CipherLock Capsule (${this.lastCapsuleId})`,
+          text: this.shareMessageText,
+        };
 
-    // 2. Fallback: share link + Capsule ID via device apps (no file download, no Permission denied)
     try {
-      await nav.share({
-        title: `CipherLock Capsule (${this.lastCapsuleId})`,
-        text: this.shareMessageText,
-      });
-      this.showToast('Opened device share sheet (link & Capsule ID).', 'success');
+      // Single share call directly inside the click gesture
+      await nav.share(payload);
+      this.showToast('Opened device share sheet.', 'success');
     } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-      this.showToast('Could not open device share sheet. Use Copy Link instead.', 'error');
+      if (err?.name === 'AbortError') return; // User closed the share sheet
+      this.showToast(`Share failed: ${err?.name || 'Error'} — ${err?.message || 'Blocked by browser'}`, 'error');
+      this.shareHint = `Browser error: ${err?.name || 'Unknown'}. On desktop Windows, use Copy Link or test on Android Chrome.`;
     }
   }
 
-  
+
   downloadLastCplock(): void {
     if (!this.lastCplockFile) return;
     const url = URL.createObjectURL(this.lastCplockFile);
