@@ -6461,6 +6461,1588 @@
 
 
 
+// import {
+//   Component,
+//   OnInit,
+//   OnDestroy,
+//   HostListener,
+//   ViewChild,
+//   ElementRef,
+//   ChangeDetectorRef,
+// } from '@angular/core';
+// import { CommonModule } from '@angular/common';
+// import { FormsModule } from '@angular/forms';
+// import * as pdfjsLib from 'pdfjs-dist';
+// import * as mammoth from 'mammoth';
+// import * as XLSX from 'xlsx';
+// import { CryptoService } from './crypto.service';
+// import { AuthService } from './auth.service';
+// import {
+//   BurnReceipt,
+//   FirestoreLedgerService,
+//   RecordEntry,
+// } from './firestore-ledger.service';
+// import { InboxItem, InboxRelayService } from './inbox-relay.service';
+
+// pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+
+// interface ToastMessage {
+//   id: number;
+//   text: string;
+//   type: 'success' | 'error' | 'info';
+// }
+
+// interface SecurityIncident {
+//   capsule_id: string;
+//   doc_name: string;
+//   recipient_name: string;
+//   masked_mobile: string;
+//   timestamp: string;
+//   detail: string;
+//   device_hint?: string;
+// }
+
+// interface BundleFile {
+//   name: string;
+//   mimeType: string;
+//   blob: Blob;
+// }
+
+// @Component({
+//   selector: 'app-root',
+//   standalone: true,
+//   imports: [CommonModule, FormsModule],
+//   templateUrl: './app.html',
+//   styleUrl: './app.css',
+// })
+// export class App implements OnInit, OnDestroy {
+//   private readonly API_URL = 'https://boss-lock-rust-backend.onrender.com';
+//   private readonly APP_BASE_URL = 'https://boss-lock-angular-frontend.krushanagawali9.workers.dev';
+
+//   @ViewChild('viewerCanvas') viewerCanvas!: ElementRef<HTMLCanvasElement>;
+//   @ViewChild('senderPreviewCanvas') senderPreviewCanvas!: ElementRef<HTMLCanvasElement>;
+//   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+
+//   activeTab: 'send' | 'records' | 'open' | 'vault' = 'send';
+//   searchQuery = '';
+//   recordFilter: 'all' | 'active' | 'opened' | 'expired' | 'revoked' = 'all';
+//   isDragOver = false;
+
+//   // Live clock for ticking countdowns & watermark refresh
+//   nowMs = Date.now();
+//   private tickInterval: any;
+//   private watermarkInterval: any;
+//   private shareAutoClearTimeout: any;
+
+//   // Persistent browser device token (for Device-Bound Session Lock)
+//   private deviceId = '';
+
+//   // Toast notifications
+//   toasts: ToastMessage[] = [];
+//   private toastCounter = 0;
+
+//   // Tab 1: Send & Lock (Multi-File Bundle + PIN + Sender Signature)
+//   selectedFiles: File[] = [];
+//   senderPreviewIndex = 0;
+//   senderPreviewKind: 'none' | 'image' | 'pdf' | 'text' = 'none';
+//   senderPreviewImageUrl = '';
+//   senderPreviewText = '';
+//   senderPreviewLoading = false;
+
+//   senderName = '';
+//   recipientName = '';
+//   mobile = '';
+//   purposeNote = '';
+//   capsulePin = '';
+//   ttlMinutes = 60;
+//   dynamicWatermark = true;
+//   oneTimeView = true;
+//   isLocking = false;
+//   lastCapsuleId = '';
+//   lastRecipientLabel = '';
+//   lastCplockFile: File | null = null;
+//   shareMessageText = '';
+//   shareLink = '';
+//   copiedShare = false;
+//   shareHint = '';
+//   inboxDeliveryStatus: 'idle' | 'sending' | 'delivered' | 'failed' = 'idle';
+
+//   // Tab 2: My Records (Persistent via Firestore + 3-Stage Tracker + Audit Trail)
+//   records: RecordEntry[] = [];
+//   isLoadingRecords = false;
+//   expandedAuditId: string | null = null;
+
+//   // Tab 3: Open a File (Receiver Only + Multi-File Switcher + PIN + Reply)
+//   openCapsuleId = '';
+//   openMobile = '';
+//   openPin = '';
+//   autoHighlightId = '';
+//   selectedCplockFile: File | null = null;
+//   otpCode = '';
+//   otpSent = false;
+//   isSendingOtp = false;
+//   otpStatus = '';
+//   isUnlocking = false;
+//   isDecrypted = false;
+//   isBlurred = false;
+
+//   openedCapsuleId = '';
+//   openedDocName = '';
+//   openedMimeType = '';
+//   openedExpiresAt = '';
+//   openedViewCount = 1;
+//   openedOneTime = false;
+//   openedSenderName = '';
+//   openedSenderMobile = '';
+//   currentRecipientLabel = '';
+//   openedBundle: BundleFile[] = [];
+//   openedBundleIndex = 0;
+//   private currentOpenedBlob: Blob | null = null;
+
+//   // Tab 4: Alerts & Vault
+//   confirmPanic = false;
+//   isPanicRevoking = false;
+
+//   // CipherLock-to-CipherLock Inbox (Receiver)
+//   inboxItems: InboxItem[] = [];
+//   isLoadingInbox = false;
+//   isFetchingChunks = false;
+//   chunkProgressText = '';
+//   inboxStatus = '';
+//   private inboxEnvelopeJson = '';
+
+//   // Pagination state (shared across PDF, DOCX, XLSX, TXT in volatile RAM)
+//   private pdfLoadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+//   private pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
+//   private textPages: string[][] = [];
+//   private currentImageBlob: Blob | null = null;
+//   private previewKind: 'pdf' | 'text-pages' | 'image' | 'fallback' = 'fallback';
+//   isPdf = false;
+//   pdfPage = 1;
+//   pdfTotalPages = 0;
+//   isRenderingPage = false;
+
+//   constructor(
+//     private cryptoService: CryptoService,
+//     private authService: AuthService,
+//     private ledgerService: FirestoreLedgerService,
+//     private inboxRelay: InboxRelayService,
+//     private cdr: ChangeDetectorRef
+//   ) {}
+
+//   ngOnInit(): void {
+//     this.deviceId = this.getOrCreateDeviceId();
+//     this.loadRecords();
+
+//     this.tickInterval = setInterval(() => {
+//       this.nowMs = Date.now();
+//     }, 1000);
+
+//     // Magic One-Tap Deep Link (?id=cp_...&auto=inbox)
+//     const params = new URLSearchParams(window.location.search);
+//     const sharedId = params.get('id')?.trim();
+//     const autoInbox = params.get('auto') === 'inbox';
+//     if (sharedId) {
+//       this.activeTab = 'open';
+//       this.openCapsuleId = sharedId;
+//       this.autoHighlightId = sharedId;
+//       this.showToast(`Capsule ID ${sharedId} loaded from magic link.`, 'info');
+//       if (autoInbox && this.openMobile.trim()) {
+//         this.checkMyInbox();
+//       }
+//     }
+//   }
+
+//   ngOnDestroy(): void {
+//     this.clearSenderPreview();
+//     if (this.tickInterval) clearInterval(this.tickInterval);
+//     if (this.watermarkInterval) clearInterval(this.watermarkInterval);
+//     if (this.shareAutoClearTimeout) clearTimeout(this.shareAutoClearTimeout);
+//   }
+
+//   get selectedFile(): File | null {
+//     return this.selectedFiles[this.senderPreviewIndex] || this.selectedFiles[0] || null;
+//   }
+
+//   private getOrCreateDeviceId(): string {
+//     try {
+//       let id = localStorage.getItem('cipherlock_device_id');
+//       if (!id) {
+//         id = `dev_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+//         localStorage.setItem('cipherlock_device_id', id);
+//       }
+//       return id;
+//     } catch {
+//       return `dev_ram_${Date.now().toString(36)}`;
+//     }
+//   }
+
+//   get deviceHint(): string {
+//     const ua = navigator.userAgent;
+//     const os = /Android/i.test(ua)
+//       ? 'Android'
+//       : /iPhone|iPad/i.test(ua)
+//       ? 'iOS'
+//       : /Win/i.test(ua)
+//       ? 'Windows'
+//       : /Mac/i.test(ua)
+//       ? 'macOS'
+//       : 'Linux';
+//     const browser = /Edg/i.test(ua)
+//       ? 'Edge'
+//       : /Chrome/i.test(ua)
+//       ? 'Chrome'
+//       : /Firefox/i.test(ua)
+//       ? 'Firefox'
+//       : /Safari/i.test(ua)
+//       ? 'Safari'
+//       : 'Browser';
+//     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+//     return `${os} ${browser}${tz ? ' • ' + tz : ''}`;
+//   }
+
+//   private triggerLocalNotification(title: string, body: string): void {
+//     if ('Notification' in window && Notification.permission === 'granted') {
+//       new Notification(title, { body });
+//     }
+//   }
+
+//   enablePushAlerts(): void {
+//     if (!('Notification' in window)) {
+//       this.showToast('Push notifications are not supported by this browser.', 'info');
+//       return;
+//     }
+//     Notification.requestPermission().then((perm) => {
+//       if (perm === 'granted') {
+//         this.showToast('Live browser alerts enabled!', 'success');
+//         this.triggerLocalNotification('CipherLock Alerts Active', 'You will be notified on opens & blocked attempts.');
+//       } else {
+//         this.showToast('Notification permission denied.', 'error');
+//       }
+//     });
+//   }
+
+//   // --- TOAST NOTIFICATIONS ---
+//   showToast(text: string, type: 'success' | 'error' | 'info' = 'info'): void {
+//     const id = ++this.toastCounter;
+//     this.toasts.push({ id, text, type });
+//     this.cdr.detectChanges();
+//     setTimeout(() => {
+//       this.toasts = this.toasts.filter((t) => t.id !== id);
+//       this.cdr.detectChanges();
+//     }, 4500);
+//   }
+
+//   dismissToast(id: number): void {
+//     this.toasts = this.toasts.filter((t) => t.id !== id);
+//   }
+
+//   // --- EFFECTIVE STATUS & KPI GETTERS ---
+//   getEffectiveStatus(rec: RecordEntry): 'Active' | 'Opened' | 'Revoked' | 'Expired' {
+//     if (rec.status === 'Revoked') return 'Revoked';
+//     if (rec.status === 'Expired') return 'Expired';
+//     if (new Date(rec.expires_at).getTime() <= this.nowMs) return 'Expired';
+//     return rec.status;
+//   }
+
+//   getDeliveryStageLabel(rec: RecordEntry): string {
+//     if (rec.status === 'Revoked') return 'Burned';
+//     if (rec.status === 'Opened' || rec.delivery_stage === 'opened') return 'Opened / Burned';
+//     if (rec.delivery_stage === 'pulled') return 'Pulled into RAM';
+//     return 'Queued';
+//   }
+
+//   get activeCapsules(): RecordEntry[] {
+//     return this.records.filter(
+//       (r) => this.getEffectiveStatus(r) === 'Active' || this.getEffectiveStatus(r) === 'Opened'
+//     );
+//   }
+
+//   get expiredCapsules(): RecordEntry[] {
+//     return this.records.filter((r) => this.getEffectiveStatus(r) === 'Expired');
+//   }
+
+//   get revokedCapsules(): RecordEntry[] {
+//     return this.records.filter((r) => this.getEffectiveStatus(r) === 'Revoked');
+//   }
+
+//   get totalBlockedAttempts(): number {
+//     return this.records.reduce((sum, r) => sum + (r.blocked_attempts || 0), 0);
+//   }
+
+//   get burnReceiptsCount(): number {
+//     return this.records.filter((r) => !!r.burn_receipt).length;
+//   }
+
+//   get blockedAlerts(): RecordEntry[] {
+//     return this.records.filter((r) => (r.blocked_attempts || 0) > 0);
+//   }
+
+//   get securityIncidents(): SecurityIncident[] {
+//     const incidents: SecurityIncident[] = [];
+//     for (const rec of this.records) {
+//       const blockedEvents = (rec.audit_trail || []).filter((e) =>
+//         e.event.toLowerCase().includes('blocked')
+//       );
+//       if (blockedEvents.length > 0) {
+//         for (const ev of blockedEvents) {
+//           incidents.push({
+//             capsule_id: rec.capsule_id,
+//             doc_name: rec.doc_name,
+//             recipient_name: rec.recipient_name,
+//             masked_mobile: rec.masked_mobile,
+//             timestamp: ev.timestamp,
+//             detail: ev.detail || 'Wrong mobile number, PIN, or invalid OTP',
+//             device_hint: ev.device_hint || '',
+//           });
+//         }
+//       } else if ((rec.blocked_attempts || 0) > 0) {
+//         incidents.push({
+//           capsule_id: rec.capsule_id,
+//           doc_name: rec.doc_name,
+//           recipient_name: rec.recipient_name,
+//           masked_mobile: rec.masked_mobile,
+//           timestamp: rec.created_at,
+//           detail: `${rec.blocked_attempts} unauthorized attempt(s) blocked`,
+//         });
+//       }
+//     }
+//     return incidents.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+//   }
+
+//   get vaultHealthLabel(): string {
+//     if (this.totalBlockedAttempts === 0) return 'Optimal';
+//     if (this.totalBlockedAttempts <= 3) return 'Elevated';
+//     return 'High Alert';
+//   }
+
+//   get filteredRecords(): RecordEntry[] {
+//     const q = this.searchQuery.trim().toLowerCase();
+//     return this.records.filter((r) => {
+//       const eff = this.getEffectiveStatus(r).toLowerCase();
+//       const matchesFilter = this.recordFilter === 'all' || eff === this.recordFilter;
+//       if (!matchesFilter) return false;
+//       if (!q) return true;
+//       return (
+//         r.doc_name.toLowerCase().includes(q) ||
+//         r.recipient_name.toLowerCase().includes(q) ||
+//         r.capsule_id.toLowerCase().includes(q) ||
+//         r.purpose_note.toLowerCase().includes(q)
+//       );
+//     });
+//   }
+
+//   isRecordExpired(rec: RecordEntry): boolean {
+//     const s = this.getEffectiveStatus(rec);
+//     return s === 'Revoked' || s === 'Expired';
+//   }
+
+//   getInitials(name: string): string {
+//     if (!name) return 'CL';
+//     return name
+//       .trim()
+//       .split(/\s+/)
+//       .slice(0, 2)
+//       .map((part) => part[0]?.toUpperCase() || '')
+//       .join('');
+//   }
+
+//   formatFileSize(bytes: number): string {
+//     if (bytes < 1024) return `${bytes} B`;
+//     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+//     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+//   }
+
+//   getTimeLeftLabel(rec: RecordEntry): string {
+//     const s = this.getEffectiveStatus(rec);
+//     if (s === 'Revoked') return 'Revoked';
+//     if (s === 'Expired') return 'Expired';
+//     const diffMs = new Date(rec.expires_at).getTime() - this.nowMs;
+//     if (diffMs <= 0) return 'Expired';
+//     const totalSecs = Math.floor(diffMs / 1000);
+//     const hrs = Math.floor(totalSecs / 3600);
+//     const mins = Math.floor((totalSecs % 3600) / 60);
+//     const secs = totalSecs % 60;
+//     if (hrs >= 24) return `${Math.floor(hrs / 24)}d ${hrs % 24}h`;
+//     if (hrs > 0) return `${hrs}h ${mins}m`;
+//     return `${mins}m ${secs.toString().padStart(2, '0')}s`;
+//   }
+
+//   get viewerExpiresLabel(): string {
+//     if (!this.openedExpiresAt) return 'Active';
+//     const diffMs = new Date(this.openedExpiresAt).getTime() - this.nowMs;
+//     if (diffMs <= 0) return 'Expired';
+//     const mins = Math.floor(diffMs / 60000);
+//     return mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+//   }
+
+//   // --- ANTI-LEAK & KEYBOARD SHORTCUT LISTENERS ---
+//   @HostListener('window:blur')
+//   onWindowBlur(): void {
+//     if (this.isDecrypted) this.isBlurred = true;
+//   }
+
+//   @HostListener('window:focus')
+//   onWindowFocus(): void {
+//     this.isBlurred = false;
+//   }
+
+//   @HostListener('document:visibilitychange')
+//   onVisibilityChange(): void {
+//     if (document.hidden && this.isDecrypted) this.isBlurred = true;
+//   }
+
+//   @HostListener('window:beforeunload', ['$event'])
+//   onBeforeUnload(event: BeforeUnloadEvent): void {
+//     if (this.lastCplockFile) {
+//       event.preventDefault();
+//       event.returnValue = '';
+//     }
+//   }
+
+//   @HostListener('document:keydown', ['$event'])
+//   onKeyDown(event: KeyboardEvent): void {
+//     if (!this.isDecrypted) return;
+
+//     if (event.key === 'Escape') {
+//       this.closeViewer();
+//       this.showToast('Viewer closed & RAM wiped.', 'info');
+//       return;
+//     }
+//     if (event.key === 'ArrowLeft' && this.isPdf) {
+//       event.preventDefault();
+//       this.prevPdfPage();
+//       return;
+//     }
+//     if (event.key === 'ArrowRight' && this.isPdf) {
+//       event.preventDefault();
+//       this.nextPdfPage();
+//       return;
+//     }
+//     if ((event.ctrlKey || event.metaKey) && ['p', 's', 'c'].includes(event.key.toLowerCase())) {
+//       event.preventDefault();
+//       this.showToast('Copy, Save, and Print shortcuts are disabled in CipherLock Viewer.', 'error');
+//     }
+//   }
+
+//   // --- MULTI-FILE PICKER & LIVE PREVIEW ---
+//   triggerFileInput(): void {
+//     this.fileInput?.nativeElement?.click();
+//   }
+
+//   onFileSelected(event: Event): void {
+//     const input = event.target as HTMLInputElement;
+//     if (input.files && input.files.length > 0) {
+//       this.selectedFiles = Array.from(input.files).slice(0, 5);
+//       this.senderPreviewIndex = 0;
+//       this.buildSenderPreview(this.selectedFiles[0]);
+//     }
+//   }
+
+//   onDragOver(event: DragEvent): void {
+//     event.preventDefault();
+//     this.isDragOver = true;
+//   }
+
+//   onDragLeave(event: DragEvent): void {
+//     event.preventDefault();
+//     this.isDragOver = false;
+//   }
+
+//   onDrop(event: DragEvent): void {
+//     event.preventDefault();
+//     this.isDragOver = false;
+//     if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
+//       this.selectedFiles = Array.from(event.dataTransfer.files).slice(0, 5);
+//       this.senderPreviewIndex = 0;
+//       this.buildSenderPreview(this.selectedFiles[0]);
+//     }
+//   }
+
+//   selectSenderPreviewFile(index: number): void {
+//     this.senderPreviewIndex = index;
+//     const f = this.selectedFiles[index];
+//     if (f) this.buildSenderPreview(f);
+//   }
+
+//   removeSelectedFile(index: number): void {
+//     this.selectedFiles.splice(index, 1);
+//     if (this.selectedFiles.length === 0) {
+//       this.clearSenderPreview();
+//       return;
+//     }
+//     this.senderPreviewIndex = Math.min(this.senderPreviewIndex, this.selectedFiles.length - 1);
+//     this.buildSenderPreview(this.selectedFiles[this.senderPreviewIndex]);
+//   }
+
+//   private clearSenderPreview(): void {
+//     if (this.senderPreviewImageUrl) {
+//       URL.revokeObjectURL(this.senderPreviewImageUrl);
+//       this.senderPreviewImageUrl = '';
+//     }
+//     this.senderPreviewKind = 'none';
+//     this.senderPreviewText = '';
+//     this.senderPreviewLoading = false;
+//   }
+
+//   async buildSenderPreview(file: File): Promise<void> {
+//     this.clearSenderPreview();
+//     this.senderPreviewLoading = true;
+//     const nameLower = file.name.toLowerCase();
+
+//     try {
+//       if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(nameLower)) {
+//         this.senderPreviewImageUrl = URL.createObjectURL(file);
+//         this.senderPreviewKind = 'image';
+//         return;
+//       }
+
+//       if (file.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
+//         this.senderPreviewKind = 'pdf';
+//         this.cdr.detectChanges();
+//         const buf = await file.arrayBuffer();
+//         const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buf) });
+//         const doc = await loadingTask.promise;
+//         const page = await doc.getPage(1);
+//         const canvas = this.senderPreviewCanvas?.nativeElement;
+//         if (canvas) {
+//           const vp0 = page.getViewport({ scale: 1 });
+//           const scale = Math.min(280 / vp0.width, 1.0);
+//           const vp = page.getViewport({ scale });
+//           canvas.width = Math.floor(vp.width);
+//           canvas.height = Math.floor(vp.height);
+//           const ctx = canvas.getContext('2d');
+//           if (ctx) await page.render({ canvasContext: ctx, viewport: vp, canvas } as any).promise;
+//         }
+//         loadingTask.destroy().catch(() => {});
+//         return;
+//       }
+
+//       if (nameLower.endsWith('.docx') || file.type.includes('wordprocessingml')) {
+//         const buf = await file.arrayBuffer();
+//         const res = await mammoth.extractRawText({ arrayBuffer: buf });
+//         this.senderPreviewText = (res.value || '(Empty Word document)').slice(0, 700);
+//         this.senderPreviewKind = 'text';
+//         return;
+//       }
+
+//       if (/\.(xlsx|xls|csv)$/i.test(nameLower) || file.type.includes('spreadsheet')) {
+//         const buf = await file.arrayBuffer();
+//         const wb = XLSX.read(buf, { type: 'array' });
+//         const first = wb.SheetNames[0];
+//         const rows = first ? XLSX.utils.sheet_to_json<string[]>(wb.Sheets[first], { header: 1 }) : [];
+//         this.senderPreviewText =
+//           rows
+//             .slice(0, 14)
+//             .map((r) => r.map((c) => String(c ?? '')).join(' | '))
+//             .join('\n') || '(Empty spreadsheet)';
+//         this.senderPreviewKind = 'text';
+//         return;
+//       }
+
+//       if (file.type.startsWith('text/') || /\.(txt|json|md|log|xml|html|css|js|ts|py|rs|sql)$/i.test(nameLower)) {
+//         const txt = await file.text();
+//         this.senderPreviewText = (txt || '(Empty file)').slice(0, 700);
+//         this.senderPreviewKind = 'text';
+//         return;
+//       }
+
+//       this.senderPreviewKind = 'none';
+//     } catch {
+//       this.senderPreviewKind = 'none';
+//     } finally {
+//       this.senderPreviewLoading = false;
+//       this.cdr.detectChanges();
+//     }
+//   }
+
+//   // --- HELPER: PACK MULTIPLE FILES INTO ONE RAM BUNDLE ---
+//   private async packFilesIntoSingleFile(files: File[]): Promise<File> {
+//     if (files.length === 1) return files[0];
+//     const items: { name: string; mimeType: string; base64: string }[] = [];
+//     for (const f of files) {
+//       const buf = new Uint8Array(await f.arrayBuffer());
+//       let bin = '';
+//       for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+//       items.push({
+//         name: f.name,
+//         mimeType: f.type || 'application/octet-stream',
+//         base64: btoa(bin),
+//       });
+//     }
+//     const bundleJson = JSON.stringify({
+//       __cipherlock_bundle__: true,
+//       sender_name: this.senderName.trim() || 'CipherLock Sender',
+//       files: items,
+//     });
+//     return new File([bundleJson], `Bundle_${files.length}_files.cpbundle.json`, {
+//       type: 'application/json',
+//     });
+//   }
+
+//   // --- COPY & AUDIT HELPERS ---
+//   async copyText(value: string, label = 'Capsule ID'): Promise<void> {
+//     try {
+//       await navigator.clipboard.writeText(value);
+//       this.showToast(`${label} copied: ${value}`, 'success');
+//     } catch {
+//       this.showToast(`Could not copy ${label} automatically.`, 'error');
+//     }
+//   }
+
+//   toggleAuditTrail(capsuleId: string): void {
+//     this.expandedAuditId = this.expandedAuditId === capsuleId ? null : capsuleId;
+//   }
+
+//   jumpToRecordAudit(capsuleId: string): void {
+//     this.activeTab = 'records';
+//     this.recordFilter = 'all';
+//     this.searchQuery = capsuleId;
+//     this.expandedAuditId = capsuleId;
+//   }
+
+//   // --- TAB 1: LOCK & SEND ---
+//   async lockAndSend(): Promise<void> {
+//     if (this.selectedFiles.length === 0 || !this.recipientName.trim() || !this.mobile.trim()) {
+//       this.showToast('Select 1–5 files and enter recipient name & mobile number.', 'error');
+//       return;
+//     }
+
+//     if (this.capsulePin.trim() && !/^\d{4}$/.test(this.capsulePin.trim())) {
+//       this.showToast('Optional Capsule PIN must be exactly 4 digits.', 'error');
+//       return;
+//     }
+
+//     this.isLocking = true;
+//     this.shareHint = '';
+//     this.copiedShare = false;
+//     this.inboxDeliveryStatus = 'sending';
+//     this.showToast('Encrypting capsule inside browser RAM...', 'info');
+
+//     try {
+//       const fileCount = this.selectedFiles.length;
+//       const packedFile = await this.packFilesIntoSingleFile(this.selectedFiles);
+//       const originalName =
+//         fileCount === 1
+//           ? this.selectedFiles[0].name
+//           : `Folder Bundle (${fileCount} files): ${this.selectedFiles[0].name}`;
+//       const senderDisplay = this.senderName.trim() || 'CipherLock Sender';
+//       const recipientName = this.recipientName.trim();
+//       const recipientMobile = this.mobile.trim();
+//       const purpose = this.purposeNote.trim() || 'Shared document';
+//       const isOneTime = this.oneTimeView;
+//       const pinValue = this.capsulePin.trim();
+//       const pinHash = pinValue ? await this.cryptoService.hashText(pinValue) : '';
+
+//       const split = await this.cryptoService.encryptAndSplit(
+//         packedFile,
+//         recipientName,
+//         recipientMobile,
+//         purpose,
+//         this.ttlMinutes
+//       );
+
+//       // Attach signed sender metadata inside the envelope wrapper
+//       const parsedEnvelope = JSON.parse(split.envelopeJson);
+//       parsedEnvelope.sender_name = senderDisplay;
+//       parsedEnvelope.sender_sig = await this.cryptoService.hashText(
+//         `${senderDisplay}|${originalName}|${split.mobileHash}`
+//       );
+//       const signedEnvelopeJson = JSON.stringify(parsedEnvelope);
+
+//       const res = await fetch(`${this.API_URL}/api/capsules`, {
+//         method: 'POST',
+//         headers: { 'Content-Type': 'application/json' },
+//         body: JSON.stringify({
+//           doc_name: originalName,
+//           recipient_name: recipientName,
+//           masked_mobile: split.maskedMobile,
+//           allowed_mobile_hash: split.mobileHash,
+//           purpose_note: purpose,
+//           half_b: split.halfBHex,
+//           ttl_minutes: Number(this.ttlMinutes),
+//           one_time_view: isOneTime,
+//         }),
+//       });
+
+//       if (!res.ok) throw new Error('Could not reach Rust backend on Render.');
+
+//       const data = await res.json();
+//       const capsuleId = data.capsule_id;
+
+//       const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40);
+//       const shareFilename = `${safeName}_${capsuleId}.cplock`;
+//       this.lastCapsuleId = capsuleId;
+//       this.lastRecipientLabel = `${recipientName} (${split.maskedMobile})`;
+//       this.lastCplockFile = new File([signedEnvelopeJson], shareFilename, {
+//         type: 'application/octet-stream',
+//       });
+
+//       if (this.shareAutoClearTimeout) clearTimeout(this.shareAutoClearTimeout);
+//       this.shareAutoClearTimeout = setTimeout(() => {
+//         this.clearLastShare();
+//         this.showToast('In-memory .cplock cleared after 5 minutes for hygiene.', 'info');
+//       }, 5 * 60 * 1000);
+
+//       this.shareLink = `${this.APP_BASE_URL}/?id=${encodeURIComponent(capsuleId)}&auto=inbox`;
+//       this.shareMessageText =
+//         `Protected document shared via CipherLock by ${senderDisplay}.\n` +
+//         `Capsule ID: ${capsuleId}\n` +
+//         (pinValue ? `Requires 4-digit PIN (shared separately).\n` : '') +
+//         `Open securely with your mobile OTP:\n${this.shareLink}`;
+
+//       this.selectedFiles = [];
+//       this.clearSenderPreview();
+//       this.recipientName = '';
+//       this.mobile = '';
+//       this.purposeNote = '';
+//       this.capsulePin = '';
+//       this.isLocking = false;
+//       this.showToast(`Locked! Capsule ID: ${capsuleId}`, 'success');
+//       this.cdr.detectChanges();
+
+//       this.ledgerService
+//         .saveRecord({
+//           capsule_id: capsuleId,
+//           doc_name: originalName,
+//           file_count: fileCount,
+//           sender_name: senderDisplay,
+//           recipient_name: recipientName,
+//           masked_mobile: split.maskedMobile,
+//           purpose_note: purpose,
+//           status: 'Active',
+//           delivery_stage: 'queued',
+//           open_count: 0,
+//           blocked_attempts: 0,
+//           one_time_view: isOneTime,
+//           pin_protected: !!pinHash,
+//           pin_hash: pinHash || undefined,
+//           expires_at: data.expires_at,
+//           created_at: new Date().toISOString(),
+//         })
+//         .then(() =>
+//           this.inboxRelay.sendToInbox(
+//             {
+//               capsule_id: capsuleId,
+//               doc_name: originalName,
+//               file_count: fileCount,
+//               sender_name: senderDisplay,
+//               recipient_name: recipientName,
+//               masked_mobile: split.maskedMobile,
+//               recipient_mobile_hash: split.mobileHash,
+//               purpose_note: purpose,
+//               pin_protected: !!pinHash,
+//               expires_at: data.expires_at,
+//             },
+//             signedEnvelopeJson
+//           )
+//         )
+//         .then(() => {
+//           this.inboxDeliveryStatus = 'delivered';
+//           return this.ledgerService.appendAuditEvent(
+//             capsuleId,
+//             'Delivered to Inbox',
+//             `Encrypted chunks queued for ${recipientName} (${split.maskedMobile})`,
+//             this.deviceHint
+//           );
+//         })
+//         .then(() => this.loadRecords())
+//         .catch(() => {
+//           this.inboxDeliveryStatus = 'failed';
+//           this.cdr.detectChanges();
+//         });
+//     } catch (err: any) {
+//       this.showToast(err.message || 'Something went wrong while locking the file.', 'error');
+//       this.inboxDeliveryStatus = 'idle';
+//       this.isLocking = false;
+//     }
+//   }
+
+//   async notifyCipherLockRecipient(): Promise<void> {
+//     if (!this.lastCapsuleId) return;
+//     if (this.inboxDeliveryStatus === 'sending') {
+//       this.showToast('Still delivering encrypted capsule to recipient Inbox...', 'info');
+//       return;
+//     }
+//     if (this.inboxDeliveryStatus === 'failed') {
+//       this.showToast('Inbox delivery failed earlier. Use Share via Device Apps.', 'error');
+//       return;
+//     }
+//     await this.copyShareMessage();
+//     this.shareHint = `Delivered to ${this.lastRecipientLabel}'s CipherLock Inbox! Share the copied magic link — they open it from their own "Open a File".`;
+//     this.cdr.detectChanges();
+//   }
+
+//   // Android-safe native share sheet (.txt wrapper so Android Chrome never blocks it)
+//   async shareViaApp(): Promise<void> {
+//     if (!this.lastCplockFile) return;
+//     this.shareHint = '';
+
+//     const nav = navigator as any;
+//     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+//     if (!isMobile || !nav.share) {
+//       await this.copyShareMessage();
+//       this.shareHint = 'Native app share sheets are only available on mobile Chrome/Safari. Magic link copied instead.';
+//       return;
+//     }
+
+//     const shareName = this.lastCplockFile.name.endsWith('.txt')
+//       ? this.lastCplockFile.name
+//       : `${this.lastCplockFile.name}.txt`;
+//     const shareableFile = new File([this.lastCplockFile], shareName, { type: 'text/plain' });
+
+//     const canShareFile =
+//       typeof nav.canShare === 'function' && nav.canShare({ files: [shareableFile] });
+
+//     const payload = canShareFile
+//       ? {
+//           title: `CipherLock Capsule (${this.lastCapsuleId})`,
+//           text: this.shareMessageText,
+//           files: [shareableFile],
+//         }
+//       : {
+//           title: `CipherLock Capsule (${this.lastCapsuleId})`,
+//           text: this.shareMessageText,
+//         };
+
+//     try {
+//       await nav.share(payload);
+//     } catch (err: any) {
+//       if (err?.name === 'AbortError') return;
+//       await this.copyShareMessage();
+//       this.shareHint = 'Could not open native share sheet — magic link copied instead.';
+//     }
+//   }
+
+//   downloadLastCplock(): void {
+//     if (!this.lastCplockFile) return;
+//     const url = URL.createObjectURL(this.lastCplockFile);
+//     const a = document.createElement('a');
+//     a.href = url;
+//     a.download = this.lastCplockFile.name;
+//     a.click();
+//     URL.revokeObjectURL(url);
+//   }
+
+//   async copyShareMessage(): Promise<void> {
+//     if (!this.shareMessageText) return;
+//     try {
+//       await navigator.clipboard.writeText(this.shareMessageText);
+//       this.copiedShare = true;
+//       this.showToast('Magic link & Capsule ID copied!', 'success');
+//       setTimeout(() => (this.copiedShare = false), 2500);
+//     } catch {
+//       this.showToast('Could not copy automatically.', 'error');
+//     }
+//   }
+
+//   clearLastShare(): void {
+//     if (this.shareAutoClearTimeout) clearTimeout(this.shareAutoClearTimeout);
+//     this.lastCplockFile = null;
+//     this.lastRecipientLabel = '';
+//     this.shareMessageText = '';
+//     this.shareLink = '';
+//     this.shareHint = '';
+//     this.copiedShare = false;
+//     this.inboxDeliveryStatus = 'idle';
+//   }
+
+//   // --- TAB 2: MY RECORDS ---
+//   async loadRecords(): Promise<void> {
+//     this.isLoadingRecords = true;
+//     try {
+//       const firestoreList = await this.ledgerService.loadAllRecords();
+//       this.inboxRelay.cleanupExpiredInbox().catch(() => {});
+
+//       try {
+//         const res = await fetch(`${this.API_URL}/api/records`);
+//         if (res.ok) {
+//           const ramList: RecordEntry[] = await res.json();
+//           const ramMap = new Map(ramList.map((r) => [r.capsule_id, r]));
+
+//           for (const rec of firestoreList) {
+//             const live = ramMap.get(rec.capsule_id);
+//             if (live) {
+//               if (live.burn_receipt && !rec.burn_receipt) {
+//                 await this.ledgerService.saveBurnReceipt(
+//                   rec.capsule_id,
+//                   live.status === 'Revoked' ? 'Revoked' : 'Expired',
+//                   live.burn_receipt
+//                 );
+//                 rec.burn_receipt = live.burn_receipt;
+//                 rec.status = live.status;
+//               }
+//               rec.open_count = Math.max(rec.open_count || 0, live.open_count || 0);
+//               rec.blocked_attempts = Math.max(rec.blocked_attempts || 0, live.blocked_attempts || 0);
+//             }
+//           }
+//         }
+//       } catch {
+//         // Render may be sleeping
+//       }
+
+//       this.records = firestoreList;
+//     } catch (err) {
+//       console.error('Firestore load failed:', err);
+//     } finally {
+//       this.isLoadingRecords = false;
+//     }
+//   }
+
+//   async extendCapsuleTimer(rec: RecordEntry, minutes = 30): Promise<void> {
+//     const baseMs = Math.max(Date.now(), new Date(rec.expires_at).getTime());
+//     const newExpires = new Date(baseMs + minutes * 60_000).toISOString();
+//     try {
+//       await this.ledgerService.extendExpiry(rec.capsule_id, newExpires, minutes);
+//       fetch(`${this.API_URL}/api/capsules/${rec.capsule_id}/extend`, {
+//         method: 'POST',
+//         headers: { 'Content-Type': 'application/json' },
+//         body: JSON.stringify({ add_minutes: minutes }),
+//       }).catch(() => {});
+//       rec.expires_at = newExpires;
+//       this.showToast(`Extended ${rec.capsule_id} by +${minutes} min.`, 'success');
+//       await this.loadRecords();
+//     } catch {
+//       this.showToast('Could not extend capsule timer.', 'error');
+//     }
+//   }
+
+//   async revokeCapsule(capsuleId: string): Promise<void> {
+//     try {
+//       const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/revoke`, {
+//         method: 'POST',
+//       });
+//       this.inboxRelay.deleteFromInbox(capsuleId).catch(() => {});
+//       if (res.ok) {
+//         const receipt: BurnReceipt = await res.json();
+//         await this.ledgerService.saveBurnReceipt(capsuleId, 'Revoked', receipt);
+//         await this.loadRecords();
+//         this.showToast(`Capsule ${capsuleId} revoked & burned.`, 'success');
+//       } else {
+//         const fallbackReceipt: BurnReceipt = {
+//           capsule_id: capsuleId,
+//           destroyed_at: new Date().toISOString(),
+//           reason: 'Manually revoked (RAM already cleared)',
+//         };
+//         await this.ledgerService.saveBurnReceipt(capsuleId, 'Revoked', fallbackReceipt);
+//         await this.loadRecords();
+//         this.showToast(`Capsule ${capsuleId} marked Revoked & inbox wiped.`, 'info');
+//       }
+//     } catch {
+//       this.showToast('Failed to revoke capsule.', 'error');
+//     }
+//   }
+
+//   viewReceipt(rec: RecordEntry): void {
+//     if (!rec.burn_receipt) return;
+//     const blob = new Blob([JSON.stringify(rec.burn_receipt, null, 2)], { type: 'application/json' });
+//     const url = URL.createObjectURL(blob);
+//     const a = document.createElement('a');
+//     a.href = url;
+//     a.download = `burn-receipt-${rec.capsule_id}.json`;
+//     a.click();
+//     URL.revokeObjectURL(url);
+//   }
+
+//   // --- TAB 3: OPEN A FILE (RECEIVER) ---
+//   async checkMyInbox(): Promise<void> {
+//     if (!this.openMobile.trim()) {
+//       this.showToast('Enter your mobile number first to check your Inbox.', 'error');
+//       return;
+//     }
+//     this.isLoadingInbox = true;
+//     this.inboxStatus = '';
+//     try {
+//       const mobileHash = await this.cryptoService.hashText(this.openMobile.trim());
+//       this.inboxItems = await this.inboxRelay.getInboxForMobileHash(mobileHash);
+//       this.inboxStatus = this.inboxItems.length
+//         ? `Found ${this.inboxItems.length} locked capsule(s) sent to your number.`
+//         : 'No locked capsules found for this mobile number.';
+//     } catch (err: any) {
+//       this.showToast(err?.message || 'Could not load CipherLock Inbox.', 'error');
+//     } finally {
+//       this.isLoadingInbox = false;
+//       this.cdr.detectChanges();
+//     }
+//   }
+
+//   async selectInboxItem(item: InboxItem): Promise<void> {
+//     if (this.isFetchingChunks) return;
+//     this.openCapsuleId = item.capsule_id;
+//     this.isFetchingChunks = true;
+//     this.chunkProgressText = `Loading chunk 1/${item.total_chunks}...`;
+//     this.inboxStatus = '';
+//     try {
+//       this.inboxEnvelopeJson = await this.inboxRelay.fetchEnvelopeFromInbox(
+//         item.capsule_id,
+//         item.total_chunks,
+//         (loaded, total) => {
+//           this.chunkProgressText = `Loading chunk ${loaded}/${total}...`;
+//           this.cdr.detectChanges();
+//         }
+//       );
+//       this.selectedCplockFile = new File(
+//         [this.inboxEnvelopeJson],
+//         `${item.doc_name}_${item.capsule_id}.cplock`,
+//         { type: 'application/octet-stream' }
+//       );
+//       await this.ledgerService.markPulledIntoRam(item.capsule_id, this.deviceHint);
+//       this.inboxStatus = `Loaded "${item.doc_name}" into RAM — verify your OTP${item.pin_protected ? ' & 4-digit PIN' : ''} below.`;
+//       this.showToast(`Capsule "${item.doc_name}" ready in RAM.`, 'success');
+//     } catch (err: any) {
+//       this.showToast(err?.message || 'Failed to load encrypted capsule.', 'error');
+//     } finally {
+//       this.isFetchingChunks = false;
+//       this.chunkProgressText = '';
+//       this.cdr.detectChanges();
+//     }
+//   }
+
+//   onCplockSelected(event: Event): void {
+//     const input = event.target as HTMLInputElement;
+//     if (input.files && input.files.length > 0) {
+//       this.selectedCplockFile = input.files[0];
+//       const match = this.selectedCplockFile.name.match(/(cp_[a-zA-Z0-9]+)/);
+//       if (match && !this.openCapsuleId.trim()) {
+//         this.openCapsuleId = match[1];
+//       }
+//     }
+//   }
+
+//   async requestOtp(): Promise<void> {
+//     if (!this.openMobile.trim()) {
+//       this.showToast('Enter your mobile number first.', 'error');
+//       return;
+//     }
+//     this.isSendingOtp = true;
+//     this.otpStatus = '';
+//     try {
+//       await this.authService.sendOtp(this.openMobile.trim(), 'recaptcha-container');
+//       this.otpSent = true;
+//       this.otpStatus = '6-digit OTP sent! Check your SMS messages.';
+//       this.showToast('OTP sent via SMS.', 'success');
+//     } catch (err: any) {
+//       this.showToast(err?.message || 'Failed to send OTP. Refresh page if reCAPTCHA expired.', 'error');
+//       this.otpSent = false;
+//     } finally {
+//       this.isSendingOtp = false;
+//       this.cdr.detectChanges();
+//     }
+//   }
+
+//   async unlockAndView(): Promise<void> {
+//     if (!this.openCapsuleId.trim() || !this.openMobile.trim() || !this.selectedCplockFile) {
+//       this.showToast('Enter Capsule ID, Mobile Number, and load or select the .cplock file.', 'error');
+//       return;
+//     }
+//     if (!this.otpSent || !this.otpCode.trim()) {
+//       this.showToast('Please request and enter the 6-digit OTP first.', 'error');
+//       return;
+//     }
+
+//     const capsuleId = this.openCapsuleId.trim();
+//     const matchedRec = this.records.find((r) => r.capsule_id === capsuleId);
+
+//     // Check Device-Bound Session Lock
+//     if (matchedRec?.bound_device_id && matchedRec.bound_device_id !== this.deviceId) {
+//       await this.ledgerService.incrementBlocked(
+//         capsuleId,
+//         'Device-bound session mismatch (second device blocked)',
+//         this.deviceHint
+//       ).catch(() => {});
+//       this.triggerLocalNotification('Blocked Attempt', `Second device tried to open ${capsuleId}`);
+//       this.showToast('Access blocked: this capsule is bound to the first unlocked device.', 'error');
+//       return;
+//     }
+
+//     // Check optional 4-digit Capsule PIN (2FA)
+//     if (matchedRec?.pin_protected && matchedRec.pin_hash) {
+//       if (!this.openPin.trim()) {
+//         this.showToast('This capsule requires a 4-digit PIN from the sender.', 'error');
+//         return;
+//       }
+//       const enteredHash = await this.cryptoService.hashText(this.openPin.trim());
+//       if (enteredHash !== matchedRec.pin_hash) {
+//         await this.ledgerService.incrementBlocked(capsuleId, 'Incorrect 4-digit Capsule PIN', this.deviceHint).catch(() => {});
+//         this.showToast('Incorrect 4-digit PIN. Access denied.', 'error');
+//         return;
+//       }
+//     }
+
+//     this.isUnlocking = true;
+//     this.closeViewer();
+
+//     try {
+//       const idToken = await this.authService.verifyOtpAndGetToken(this.otpCode);
+//       const mobileHash = await this.cryptoService.hashText(this.openMobile.trim());
+
+//       const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/unlock`, {
+//         method: 'POST',
+//         headers: { 'Content-Type': 'application/json' },
+//         body: JSON.stringify({
+//           mobile_hash: mobileHash,
+//           firebase_id_token: idToken,
+//         }),
+//       });
+
+//       if (!res.ok) {
+//         const msg = await res.text();
+//         await this.ledgerService.incrementBlocked(capsuleId, msg || 'Access denied', this.deviceHint).catch(() => {});
+//         this.triggerLocalNotification('Blocked Attempt', `Unauthorized access blocked on ${capsuleId}`);
+//         await this.loadRecords();
+//         throw new Error(msg || 'Access denied.');
+//       }
+
+//       const unlockData = await res.json();
+//       const envelopeJson = await this.selectedCplockFile.text();
+//       let envelopeMeta: any = {};
+//       try { envelopeMeta = JSON.parse(envelopeJson); } catch {}
+
+//       const decrypted = await this.cryptoService.decryptWithHalfB(envelopeJson, unlockData.half_b);
+
+//       const masked = this.cryptoService.maskMobile(this.openMobile);
+//       await this.ledgerService.markOpened(capsuleId, masked, this.deviceHint, this.deviceId).catch(() => {});
+//       this.triggerLocalNotification('Capsule Opened', `${decrypted.docName} opened by ${masked}`);
+
+//       this.openedCapsuleId = capsuleId;
+//       this.openedSenderName = envelopeMeta.sender_name || matchedRec?.sender_name || 'Verified Sender';
+//       this.openedSenderMobile = matchedRec?.sender_mobile || '';
+//       this.openedExpiresAt = matchedRec?.expires_at || '';
+//       this.openedViewCount = (matchedRec?.open_count || 0) + 1;
+//       this.openedOneTime = !!matchedRec?.one_time_view;
+//       this.currentRecipientLabel = `${decrypted.recipientName} • ${masked}`;
+//       this.openPin = '';
+
+//       // Detect if decrypted payload is a Multi-File Bundle
+//       if (decrypted.docName.endsWith('.cpbundle.json')) {
+//         const bundleText = await decrypted.blob.text();
+//         const parsed = JSON.parse(bundleText);
+//         if (parsed.__cipherlock_bundle__ && Array.isArray(parsed.files)) {
+//           this.openedBundle = parsed.files.map((f: any) => {
+//             const raw = atob(f.base64);
+//             const bytes = new Uint8Array(raw.length);
+//             for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+//             return {
+//               name: f.name,
+//               mimeType: f.mimeType || 'application/octet-stream',
+//               blob: new Blob([bytes], { type: f.mimeType || 'application/octet-stream' }),
+//             };
+//           });
+//           this.openedBundleIndex = 0;
+//           const first = this.openedBundle[0];
+//           this.openedDocName = first.name;
+//           this.openedMimeType = first.mimeType;
+//           this.currentOpenedBlob = first.blob;
+//           this.isDecrypted = true;
+//           this.cdr.detectChanges();
+//           await this.renderDecryptedBlob(first.blob);
+//           this.startLiveWatermarkRefresh();
+//           await this.loadRecords();
+//           this.showToast(`Unlocked folder bundle (${this.openedBundle.length} files).`, 'success');
+//           return;
+//         }
+//       }
+
+//       this.openedBundle = [];
+//       this.openedDocName = decrypted.docName;
+//       this.openedMimeType = decrypted.mimeType;
+//       this.currentOpenedBlob = decrypted.blob;
+//       this.isDecrypted = true;
+
+//       this.cdr.detectChanges();
+//       await this.renderDecryptedBlob(decrypted.blob);
+//       this.startLiveWatermarkRefresh();
+//       await this.loadRecords();
+//       this.showToast('Document decrypted safely in RAM.', 'success');
+//     } catch (err: any) {
+//       this.showToast(err?.message || 'Failed to verify OTP or unlock document.', 'error');
+//     } finally {
+//       this.isUnlocking = false;
+//       this.cdr.detectChanges();
+//     }
+//   }
+
+//   async switchOpenedBundleFile(index: number): Promise<void> {
+//     const f = this.openedBundle[index];
+//     if (!f) return;
+//     this.openedBundleIndex = index;
+//     this.openedDocName = f.name;
+//     this.openedMimeType = f.mimeType;
+//     this.currentOpenedBlob = f.blob;
+//     if (this.pdfLoadingTask) {
+//       this.pdfLoadingTask.destroy().catch(() => {});
+//       this.pdfLoadingTask = null;
+//     }
+//     this.pdfDoc = null;
+//     await this.renderDecryptedBlob(f.blob);
+//   }
+
+//   replySecurely(): void {
+//     const targetName = this.openedSenderName || 'Original Sender';
+//     const refId = this.openedCapsuleId;
+//     this.closeViewer();
+//     this.activeTab = 'send';
+//     this.recipientName = targetName;
+//     this.purposeNote = `Secure reply to ${refId}`;
+//     if (this.openedSenderMobile) this.mobile = this.openedSenderMobile;
+//     this.showToast(`Ready to send an encrypted reply to ${targetName}.`, 'info');
+//   }
+
+//   private get liveWatermarkText(): string {
+//     return `${this.currentRecipientLabel} • ${this.deviceHint} • ${new Date().toLocaleTimeString()}`;
+//   }
+
+//   private startLiveWatermarkRefresh(): void {
+//     if (this.watermarkInterval) clearInterval(this.watermarkInterval);
+//     this.watermarkInterval = setInterval(() => {
+//       if (!this.isDecrypted || !this.dynamicWatermark) return;
+//       if (this.previewKind === 'pdf') this.renderPdfPage(this.pdfPage);
+//       else if (this.previewKind === 'text-pages') this.renderTextPage(this.pdfPage);
+//       else if (this.previewKind === 'image' && this.currentImageBlob) this.drawImageCanvas(this.currentImageBlob);
+//     }, 60_000);
+//   }
+
+//   private async renderDecryptedBlob(blob: Blob): Promise<void> {
+//     const nameLower = this.openedDocName.toLowerCase();
+
+//     if (blob.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
+//       this.previewKind = 'pdf';
+//       this.isPdf = true;
+//       const arrayBuffer = await blob.arrayBuffer();
+//       this.pdfLoadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+//       this.pdfDoc = await this.pdfLoadingTask.promise;
+//       this.pdfTotalPages = this.pdfDoc.numPages;
+//       this.pdfPage = 1;
+//       await this.renderPdfPage(this.pdfPage);
+//       return;
+//     }
+
+//     if (blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(nameLower)) {
+//       this.previewKind = 'image';
+//       this.isPdf = false;
+//       this.pdfTotalPages = 0;
+//       this.currentImageBlob = blob;
+//       this.drawImageCanvas(blob);
+//       return;
+//     }
+
+//     if (nameLower.endsWith('.docx') || blob.type.includes('wordprocessingml')) {
+//       const arrayBuffer = await blob.arrayBuffer();
+//       const result = await mammoth.extractRawText({ arrayBuffer });
+//       this.setupPaginatedText(result.value || '(Empty Word document)', `DOCX Preview: ${this.openedDocName}`);
+//       return;
+//     }
+
+//     if (/\.(xlsx|xls|csv)$/i.test(nameLower) || blob.type.includes('spreadsheet')) {
+//       const arrayBuffer = await blob.arrayBuffer();
+//       const wb = XLSX.read(arrayBuffer, { type: 'array' });
+//       const lines: string[] = [];
+//       for (const sheetName of wb.SheetNames) {
+//         lines.push(`=== Sheet: ${sheetName} ===`);
+//         const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[sheetName], { header: 1 });
+//         for (const row of rows) {
+//           lines.push(row.map((cell) => String(cell ?? '')).join('  |  '));
+//         }
+//         lines.push('');
+//       }
+//       this.setupPaginatedText(lines.join('\n') || '(Empty spreadsheet)', `Spreadsheet Preview: ${this.openedDocName}`);
+//       return;
+//     }
+
+//     if (
+//       blob.type.startsWith('text/') ||
+//       blob.type === 'application/json' ||
+//       /\.(txt|json|md|log|xml|html|css|js|ts|py|rs|sql)$/i.test(nameLower)
+//     ) {
+//       const text = await blob.text();
+//       this.setupPaginatedText(text || '(Empty text file)', `RAM Text Preview: ${this.openedDocName}`);
+//       return;
+//     }
+
+//     this.previewKind = 'fallback';
+//     this.isPdf = false;
+//     this.pdfTotalPages = 0;
+//     this.drawFallbackCanvas(blob);
+//   }
+
+//   private setupPaginatedText(rawText: string, headerTitle: string): void {
+//     const wrappedLines: string[] = [];
+//     const maxChars = 90;
+//     for (const rawLine of rawText.split(/\r?\n/)) {
+//       if (rawLine.length <= maxChars) wrappedLines.push(rawLine);
+//       else for (let i = 0; i < rawLine.length; i += maxChars) wrappedLines.push(rawLine.slice(i, i + maxChars));
+//     }
+
+//     const linesPerPage = 38;
+//     this.textPages = [];
+//     for (let i = 0; i < wrappedLines.length; i += linesPerPage) {
+//       this.textPages.push([headerTitle, '─'.repeat(70), ...wrappedLines.slice(i, i + linesPerPage)]);
+//     }
+//     if (this.textPages.length === 0) {
+//       this.textPages.push([headerTitle, '─'.repeat(70), '(No readable text found)']);
+//     }
+
+//     this.previewKind = 'text-pages';
+//     this.isPdf = true;
+//     this.pdfTotalPages = this.textPages.length;
+//     this.pdfPage = 1;
+//     this.renderTextPage(1);
+//   }
+
+//   private renderTextPage(pageNum: number): void {
+//     const canvas = this.viewerCanvas?.nativeElement;
+//     if (!canvas) return;
+//     const ctx = canvas.getContext('2d');
+//     if (!ctx) return;
+
+//     const lines = this.textPages[pageNum - 1] || [];
+//     const width = 800;
+//     const lineHeight = 22;
+//     const height = Math.max(420, lines.length * lineHeight + 50);
+
+//     canvas.width = width;
+//     canvas.height = height;
+//     ctx.fillStyle = '#ffffff';
+//     ctx.fillRect(0, 0, width, height);
+
+//     lines.forEach((line, idx) => {
+//       if (idx === 0) { ctx.fillStyle = '#0B2545'; ctx.font = 'bold 14px Segoe UI, sans-serif'; }
+//       else if (idx === 1) { ctx.fillStyle = '#cbd5e1'; ctx.font = '12px Consolas, monospace'; }
+//       else { ctx.fillStyle = '#1e293b'; ctx.font = '13px Consolas, monospace'; }
+//       ctx.fillText(line, 24, 34 + idx * lineHeight);
+//     });
+
+//     if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, width, height, this.liveWatermarkText);
+//     this.cdr.detectChanges();
+//   }
+
+//   async renderPdfPage(pageNum: number): Promise<void> {
+//     if (!this.pdfDoc) return;
+//     const canvas = this.viewerCanvas?.nativeElement;
+//     if (!canvas) return;
+//     const ctx = canvas.getContext('2d');
+//     if (!ctx) return;
+
+//     this.isRenderingPage = true;
+//     try {
+//       const page = await this.pdfDoc.getPage(pageNum);
+//       const baseViewport = page.getViewport({ scale: 1 });
+//       const targetWidth = Math.min(baseViewport.width, 820);
+//       const scale = (targetWidth / baseViewport.width) * 1.25;
+//       const viewport = page.getViewport({ scale });
+
+//       canvas.width = Math.floor(viewport.width);
+//       canvas.height = Math.floor(viewport.height);
+
+//       await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
+//       if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, this.liveWatermarkText);
+//       this.cdr.detectChanges();
+//     } catch (err: any) {
+//       this.showToast(err?.message || 'Could not render PDF page.', 'error');
+//     } finally {
+//       this.isRenderingPage = false;
+//     }
+//   }
+
+//   async prevPdfPage(): Promise<void> {
+//     if (this.pdfPage <= 1 || this.isRenderingPage) return;
+//     this.pdfPage -= 1;
+//     if (this.previewKind === 'pdf') await this.renderPdfPage(this.pdfPage);
+//     else if (this.previewKind === 'text-pages') this.renderTextPage(this.pdfPage);
+//   }
+
+//   async nextPdfPage(): Promise<void> {
+//     if (this.pdfPage >= this.pdfTotalPages || this.isRenderingPage) return;
+//     this.pdfPage += 1;
+//     if (this.previewKind === 'pdf') await this.renderPdfPage(this.pdfPage);
+//     else if (this.previewKind === 'text-pages') this.renderTextPage(this.pdfPage);
+//   }
+
+//   private drawImageCanvas(blob: Blob): void {
+//     const canvas = this.viewerCanvas?.nativeElement;
+//     if (!canvas) return;
+//     const ctx = canvas.getContext('2d');
+//     if (!ctx) return;
+
+//     const url = URL.createObjectURL(blob);
+//     const img = new Image();
+//     img.onload = () => {
+//       const w = Math.min(img.naturalWidth || 720, 760);
+//       const h = ((img.naturalHeight || 480) / (img.naturalWidth || 720)) * w;
+//       canvas.width = w;
+//       canvas.height = h;
+//       ctx.drawImage(img, 0, 0, w, h);
+//       if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, w, h, this.liveWatermarkText);
+//       URL.revokeObjectURL(url);
+//       this.cdr.detectChanges();
+//     };
+//     img.onerror = () => {
+//       this.showToast('Could not decode image bytes.', 'error');
+//       URL.revokeObjectURL(url);
+//     };
+//     img.src = url;
+//   }
+
+//   private drawFallbackCanvas(blob: Blob): void {
+//     const canvas = this.viewerCanvas?.nativeElement;
+//     if (!canvas) return;
+//     const ctx = canvas.getContext('2d');
+//     if (!ctx) return;
+
+//     canvas.width = 720;
+//     canvas.height = 360;
+//     ctx.fillStyle = '#0B2545';
+//     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+//     ctx.fillStyle = '#ffffff';
+//     ctx.font = 'bold 20px Segoe UI, sans-serif';
+//     ctx.fillText(`Decrypted in RAM: ${this.openedDocName}`, 40, 130);
+
+//     ctx.fillStyle = '#cbd5e1';
+//     ctx.font = '14px Segoe UI, sans-serif';
+//     ctx.fillText(`Size: ${this.formatFileSize(blob.size)}  •  Type: ${this.openedMimeType || 'binary/octet-stream'}`, 40, 168);
+//     ctx.fillText('Binary archive/media format verified inside RAM.', 40, 206);
+
+//     if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, this.liveWatermarkText);
+//     this.cdr.detectChanges();
+//   }
+
+//   private applyWatermarkOverlay(ctx: CanvasRenderingContext2D, width: number, height: number, text: string): void {
+//     ctx.save();
+//     ctx.globalAlpha = 0.22;
+//     ctx.fillStyle = '#dc2626';
+//     ctx.font = 'bold 15px Segoe UI, sans-serif';
+//     ctx.translate(width / 2, height / 2);
+//     ctx.rotate(-Math.PI / 6);
+//     for (let y = -height; y < height; y += 84) {
+//       for (let x = -width; x < width; x += 390) {
+//         ctx.fillText(text, x, y);
+//       }
+//     }
+//     ctx.restore();
+//   }
+
+//   // Auto-Burn After Reading for One-Time View sessions
+//   closeViewer(): void {
+//     const shouldAutoBurn = this.isDecrypted && this.openedOneTime && !!this.openedCapsuleId;
+//     const burnId = this.openedCapsuleId;
+
+//     if (this.watermarkInterval) clearInterval(this.watermarkInterval);
+//     if (this.pdfLoadingTask) {
+//       this.pdfLoadingTask.destroy().catch(() => {});
+//       this.pdfLoadingTask = null;
+//     }
+//     this.pdfDoc = null;
+//     this.textPages = [];
+//     this.currentImageBlob = null;
+//     this.currentOpenedBlob = null;
+//     this.openedBundle = [];
+//     this.previewKind = 'fallback';
+//     this.isPdf = false;
+//     this.pdfPage = 1;
+//     this.pdfTotalPages = 0;
+//     this.isDecrypted = false;
+//     this.isBlurred = false;
+//     const canvas = this.viewerCanvas?.nativeElement;
+//     if (canvas) {
+//       const ctx = canvas.getContext('2d');
+//       ctx?.clearRect(0, 0, canvas.width, canvas.height);
+//     }
+
+//     if (shouldAutoBurn) {
+//       this.inboxRelay.deleteFromInbox(burnId).catch(() => {});
+//       this.ledgerService
+//         .appendAuditEvent(burnId, 'Auto-Burned After Reading', 'Inbox chunks purged on One-Time View close', this.deviceHint)
+//         .catch(() => {});
+//       this.showToast('One-Time View closed — inbox chunks auto-burned!', 'info');
+//     }
+//   }
+
+//   // True PangoShield Zero-Knowledge Print Handoff (hands off in-RAM blob via postMessage)
+//   printViaPangoShield(): void {
+//     const targetUrl = 'https://print.bharatonlinesafetyservices.com/user';
+//     const printWin = window.open(targetUrl, '_blank', 'noopener');
+//     if (printWin && this.currentOpenedBlob) {
+//       const blobToSend = this.currentOpenedBlob;
+//       const docName = this.openedDocName;
+//       setTimeout(() => {
+//         try {
+//           printWin.postMessage(
+//             {
+//               type: 'CIPHERLOCK_RAM_HANDOFF',
+//               fileName: docName,
+//               mimeType: this.openedMimeType || blobToSend.type,
+//               blob: blobToSend,
+//             },
+//             'https://print.bharatonlinesafetyservices.com'
+//           );
+//         } catch {
+//           // Cross-origin fallback handled cleanly
+//         }
+//       }, 1500);
+//       this.showToast('Handed off in-RAM document to PangoShield.', 'success');
+//     }
+//   }
+
+//   // --- TAB 4: ALERTS & VAULT ---
+//   async panicRevokeAll(): Promise<void> {
+//     if (!this.confirmPanic) {
+//       this.confirmPanic = true;
+//       setTimeout(() => (this.confirmPanic = false), 5000);
+//       return;
+//     }
+//     this.confirmPanic = false;
+//     this.isPanicRevoking = true;
+//     try {
+//       for (const rec of this.activeCapsules) {
+//         await this.revokeCapsule(rec.capsule_id);
+//       }
+//       this.closeViewer();
+//       this.clearLastShare();
+//       this.showToast('Panic Revoke complete: all active Half B keys & inbox capsules wiped.', 'success');
+//     } finally {
+//       this.isPanicRevoking = false;
+//     }
+//   }
+
+//   exportSecurityReport(): void {
+//     const report = {
+//       exported_at: new Date().toISOString(),
+//       summary: {
+//         active: this.activeCapsules.length,
+//         expired: this.expiredCapsules.length,
+//         revoked: this.revokedCapsules.length,
+//         blocked_attempts: this.totalBlockedAttempts,
+//         burn_receipts: this.burnReceiptsCount,
+//         vault_health: this.vaultHealthLabel,
+//       },
+//       security_incidents: this.securityIncidents,
+//       records: this.records,
+//     };
+//     const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+//     const url = URL.createObjectURL(blob);
+//     const a = document.createElement('a');
+//     a.href = url;
+//     a.download = `cipherlock-security-report-${new Date().toISOString().slice(0, 10)}.json`;
+//     a.click();
+//     URL.revokeObjectURL(url);
+//   }
+
+//   exportLedger(): void {
+//     const blob = new Blob([JSON.stringify(this.records, null, 2)], { type: 'application/json' });
+//     const url = URL.createObjectURL(blob);
+//     const a = document.createElement('a');
+//     a.href = url;
+//     a.download = `cipherlock-ledger-${new Date().toISOString().slice(0, 10)}.json`;
+//     a.click();
+//     URL.revokeObjectURL(url);
+//   }
+// }
+
+
+
+
 import {
   Component,
   OnInit,
@@ -6483,6 +8065,7 @@ import {
   RecordEntry,
 } from './firestore-ledger.service';
 import { InboxItem, InboxRelayService } from './inbox-relay.service';
+import { AdvancedSecurityService } from './advanced-security.service';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
@@ -6528,20 +8111,30 @@ export class App implements OnInit, OnDestroy {
   recordFilter: 'all' | 'active' | 'opened' | 'expired' | 'revoked' = 'all';
   isDragOver = false;
 
-  // Live clock for ticking countdowns & watermark refresh
+  // Team Workspace
+  teamWorkspace = 'Personal Vault';
+
+  // WebAuthn Passkey PRF / Zero-Knowledge Master Key
+  zkKeyHex = '';
+  passkeyLabel = '';
+  passkeyStatus = 'Locked (Metadata Plaintext)';
+
+  // Live clock & timers
   nowMs = Date.now();
   private tickInterval: any;
   private watermarkInterval: any;
   private shareAutoClearTimeout: any;
+  private deadManInterval: any;
+  deadManSecondsLeft = 0;
 
-  // Persistent browser device token (for Device-Bound Session Lock)
+  // Persistent browser device token
   private deviceId = '';
 
-  // Toast notifications
+  // Toasts
   toasts: ToastMessage[] = [];
   private toastCounter = 0;
 
-  // Tab 1: Send & Lock (Multi-File Bundle + PIN + Sender Signature)
+  // Tab 1: Send & Lock
   selectedFiles: File[] = [];
   senderPreviewIndex = 0;
   senderPreviewKind: 'none' | 'image' | 'pdf' | 'text' = 'none';
@@ -6555,24 +8148,33 @@ export class App implements OnInit, OnDestroy {
   purposeNote = '';
   capsulePin = '';
   ttlMinutes = 60;
+  readingTimerSecs = 90; // Dead-Man's reading timer (0 = off)
+  timeWindowStart = ''; // e.g. '10:00'
+  timeWindowEnd = ''; // e.g. '18:00'
+  quorumRequired = 1; // 1 = standard, 2 = 2-of-N approval
+  zkEncryptMetadata = false;
   dynamicWatermark = true;
+  forensicWatermark = true;
   oneTimeView = true;
+
   isLocking = false;
   lastCapsuleId = '';
   lastRecipientLabel = '';
   lastCplockFile: File | null = null;
+  lastPqTag = '';
   shareMessageText = '';
   shareLink = '';
   copiedShare = false;
   shareHint = '';
   inboxDeliveryStatus: 'idle' | 'sending' | 'delivered' | 'failed' = 'idle';
 
-  // Tab 2: My Records (Persistent via Firestore + 3-Stage Tracker + Audit Trail)
+  // Tab 2: My Records
   records: RecordEntry[] = [];
+  decryptedLabels = new Map<string, { doc_name: string; recipient_name: string }>();
   isLoadingRecords = false;
   expandedAuditId: string | null = null;
 
-  // Tab 3: Open a File (Receiver Only + Multi-File Switcher + PIN + Reply)
+  // Tab 3: Open a File (Receiver)
   openCapsuleId = '';
   openMobile = '';
   openPin = '';
@@ -6594,6 +8196,7 @@ export class App implements OnInit, OnDestroy {
   openedOneTime = false;
   openedSenderName = '';
   openedSenderMobile = '';
+  openedPqTag = '';
   currentRecipientLabel = '';
   openedBundle: BundleFile[] = [];
   openedBundleIndex = 0;
@@ -6603,7 +8206,7 @@ export class App implements OnInit, OnDestroy {
   confirmPanic = false;
   isPanicRevoking = false;
 
-  // CipherLock-to-CipherLock Inbox (Receiver)
+  // Inbox
   inboxItems: InboxItem[] = [];
   isLoadingInbox = false;
   isFetchingChunks = false;
@@ -6611,7 +8214,7 @@ export class App implements OnInit, OnDestroy {
   inboxStatus = '';
   private inboxEnvelopeJson = '';
 
-  // Pagination state (shared across PDF, DOCX, XLSX, TXT in volatile RAM)
+  // Viewer pagination
   private pdfLoadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
   private pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   private textPages: string[][] = [];
@@ -6627,18 +8230,19 @@ export class App implements OnInit, OnDestroy {
     private authService: AuthService,
     private ledgerService: FirestoreLedgerService,
     private inboxRelay: InboxRelayService,
+    private advSecurity: AdvancedSecurityService,
     private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit(): void {
     this.deviceId = this.getOrCreateDeviceId();
+    this.registerPwaServiceWorker();
     this.loadRecords();
 
     this.tickInterval = setInterval(() => {
       this.nowMs = Date.now();
     }, 1000);
 
-    // Magic One-Tap Deep Link (?id=cp_...&auto=inbox)
     const params = new URLSearchParams(window.location.search);
     const sharedId = params.get('id')?.trim();
     const autoInbox = params.get('auto') === 'inbox';
@@ -6646,7 +8250,7 @@ export class App implements OnInit, OnDestroy {
       this.activeTab = 'open';
       this.openCapsuleId = sharedId;
       this.autoHighlightId = sharedId;
-      this.showToast(`Capsule ID ${sharedId} loaded from magic link.`, 'info');
+      this.showToast(`Capsule ID ${sharedId} loaded from link.`, 'info');
       if (autoInbox && this.openMobile.trim()) {
         this.checkMyInbox();
       }
@@ -6658,6 +8262,50 @@ export class App implements OnInit, OnDestroy {
     if (this.tickInterval) clearInterval(this.tickInterval);
     if (this.watermarkInterval) clearInterval(this.watermarkInterval);
     if (this.shareAutoClearTimeout) clearTimeout(this.shareAutoClearTimeout);
+    if (this.deadManInterval) clearInterval(this.deadManInterval);
+  }
+
+  private registerPwaServiceWorker(): void {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {});
+    }
+  }
+
+  // --- WEBAUTHN PASSKEY PRF ---
+  async setupPasskeyPrf(): Promise<void> {
+    try {
+      const result = await this.advSecurity.derivePasskeyMasterKey(this.senderName || this.teamWorkspace);
+      this.zkKeyHex = result.keyHex;
+      this.passkeyStatus = result.usedPrf
+        ? 'Active (Hardware Passkey PRF)'
+        : 'Active (Passkey Derived Key)';
+      this.zkEncryptMetadata = true;
+      await this.refreshDecryptedLabels();
+      this.showToast('Passkey PRF unlocked — Zero-Knowledge metadata encryption enabled.', 'success');
+    } catch (err: any) {
+      this.showToast(err?.message || 'Passkey setup cancelled.', 'error');
+    }
+  }
+
+  private async refreshDecryptedLabels(): Promise<void> {
+    this.decryptedLabels.clear();
+    if (!this.zkKeyHex) return;
+    for (const r of this.records) {
+      if (r.zk_encrypted) {
+        const doc_name = await this.advSecurity.decryptMetadataField(r.doc_name, this.zkKeyHex);
+        const recipient_name = await this.advSecurity.decryptMetadataField(r.recipient_name, this.zkKeyHex);
+        this.decryptedLabels.set(r.capsule_id, { doc_name, recipient_name });
+      }
+    }
+    this.cdr.detectChanges();
+  }
+
+  getDisplayDocName(rec: RecordEntry): string {
+    return this.decryptedLabels.get(rec.capsule_id)?.doc_name || rec.doc_name;
+  }
+
+  getDisplayRecipient(rec: RecordEntry): string {
+    return this.decryptedLabels.get(rec.capsule_id)?.recipient_name || rec.recipient_name;
   }
 
   get selectedFile(): File | null {
@@ -6722,7 +8370,6 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  // --- TOAST NOTIFICATIONS ---
   showToast(text: string, type: 'success' | 'error' | 'info' = 'info'): void {
     const id = ++this.toastCounter;
     this.toasts.push({ id, text, type });
@@ -6737,7 +8384,6 @@ export class App implements OnInit, OnDestroy {
     this.toasts = this.toasts.filter((t) => t.id !== id);
   }
 
-  // --- EFFECTIVE STATUS & KPI GETTERS ---
   getEffectiveStatus(rec: RecordEntry): 'Active' | 'Opened' | 'Revoked' | 'Expired' {
     if (rec.status === 'Revoked') return 'Revoked';
     if (rec.status === 'Expired') return 'Expired';
@@ -6788,19 +8434,19 @@ export class App implements OnInit, OnDestroy {
         for (const ev of blockedEvents) {
           incidents.push({
             capsule_id: rec.capsule_id,
-            doc_name: rec.doc_name,
-            recipient_name: rec.recipient_name,
+            doc_name: this.getDisplayDocName(rec),
+            recipient_name: this.getDisplayRecipient(rec),
             masked_mobile: rec.masked_mobile,
             timestamp: ev.timestamp,
-            detail: ev.detail || 'Wrong mobile number, PIN, or invalid OTP',
+            detail: ev.detail || 'Access blocked',
             device_hint: ev.device_hint || '',
           });
         }
       } else if ((rec.blocked_attempts || 0) > 0) {
         incidents.push({
           capsule_id: rec.capsule_id,
-          doc_name: rec.doc_name,
-          recipient_name: rec.recipient_name,
+          doc_name: this.getDisplayDocName(rec),
+          recipient_name: this.getDisplayRecipient(rec),
           masked_mobile: rec.masked_mobile,
           timestamp: rec.created_at,
           detail: `${rec.blocked_attempts} unauthorized attempt(s) blocked`,
@@ -6824,10 +8470,11 @@ export class App implements OnInit, OnDestroy {
       if (!matchesFilter) return false;
       if (!q) return true;
       return (
-        r.doc_name.toLowerCase().includes(q) ||
-        r.recipient_name.toLowerCase().includes(q) ||
+        this.getDisplayDocName(r).toLowerCase().includes(q) ||
+        this.getDisplayRecipient(r).toLowerCase().includes(q) ||
         r.capsule_id.toLowerCase().includes(q) ||
-        r.purpose_note.toLowerCase().includes(q)
+        r.purpose_note.toLowerCase().includes(q) ||
+        (r.team_workspace || '').toLowerCase().includes(q)
       );
     });
   }
@@ -6838,7 +8485,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   getInitials(name: string): string {
-    if (!name) return 'CL';
+    if (!name || name.startsWith('[')) return 'ZK';
     return name
       .trim()
       .split(/\s+/)
@@ -6876,7 +8523,6 @@ export class App implements OnInit, OnDestroy {
     return mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
   }
 
-  // --- ANTI-LEAK & KEYBOARD SHORTCUT LISTENERS ---
   @HostListener('window:blur')
   onWindowBlur(): void {
     if (this.isDecrypted) this.isBlurred = true;
@@ -6903,7 +8549,6 @@ export class App implements OnInit, OnDestroy {
   @HostListener('document:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (!this.isDecrypted) return;
-
     if (event.key === 'Escape') {
       this.closeViewer();
       this.showToast('Viewer closed & RAM wiped.', 'info');
@@ -7056,7 +8701,6 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
-  // --- HELPER: PACK MULTIPLE FILES INTO ONE RAM BUNDLE ---
   private async packFilesIntoSingleFile(files: File[]): Promise<File> {
     if (files.length === 1) return files[0];
     const items: { name: string; mimeType: string; base64: string }[] = [];
@@ -7080,7 +8724,6 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  // --- COPY & AUDIT HELPERS ---
   async copyText(value: string, label = 'Capsule ID'): Promise<void> {
     try {
       await navigator.clipboard.writeText(value);
@@ -7107,7 +8750,6 @@ export class App implements OnInit, OnDestroy {
       this.showToast('Select 1–5 files and enter recipient name & mobile number.', 'error');
       return;
     }
-
     if (this.capsulePin.trim() && !/^\d{4}$/.test(this.capsulePin.trim())) {
       this.showToast('Optional Capsule PIN must be exactly 4 digits.', 'error');
       return;
@@ -7117,7 +8759,7 @@ export class App implements OnInit, OnDestroy {
     this.shareHint = '';
     this.copiedShare = false;
     this.inboxDeliveryStatus = 'sending';
-    this.showToast('Encrypting capsule inside browser RAM...', 'info');
+    this.showToast('Encrypting with hybrid post-quantum envelope in RAM...', 'info');
 
     try {
       const fileCount = this.selectedFiles.length;
@@ -7126,13 +8768,14 @@ export class App implements OnInit, OnDestroy {
         fileCount === 1
           ? this.selectedFiles[0].name
           : `Folder Bundle (${fileCount} files): ${this.selectedFiles[0].name}`;
-      const senderDisplay = this.senderName.trim() || 'CipherLock Sender';
+      const senderDisplay = this.senderName.trim() || this.teamWorkspace || 'CipherLock Sender';
       const recipientName = this.recipientName.trim();
       const recipientMobile = this.mobile.trim();
       const purpose = this.purposeNote.trim() || 'Shared document';
       const isOneTime = this.oneTimeView;
       const pinValue = this.capsulePin.trim();
       const pinHash = pinValue ? await this.cryptoService.hashText(pinValue) : '';
+      const shouldZk = this.zkEncryptMetadata && !!this.zkKeyHex;
 
       const split = await this.cryptoService.encryptAndSplit(
         packedFile,
@@ -7142,11 +8785,12 @@ export class App implements OnInit, OnDestroy {
         this.ttlMinutes
       );
 
-      // Attach signed sender metadata inside the envelope wrapper
+      const pqTag = await this.advSecurity.buildHybridPqTag('pending', split.mobileHash);
       const parsedEnvelope = JSON.parse(split.envelopeJson);
       parsedEnvelope.sender_name = senderDisplay;
+      parsedEnvelope.pq_hybrid_tag = pqTag;
       parsedEnvelope.sender_sig = await this.cryptoService.hashText(
-        `${senderDisplay}|${originalName}|${split.mobileHash}`
+        `${senderDisplay}|${originalName}|${split.mobileHash}|${pqTag}`
       );
       const signedEnvelopeJson = JSON.stringify(parsedEnvelope);
 
@@ -7166,15 +8810,14 @@ export class App implements OnInit, OnDestroy {
       });
 
       if (!res.ok) throw new Error('Could not reach Rust backend on Render.');
-
       const data = await res.json();
       const capsuleId = data.capsule_id;
 
       const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40);
-      const shareFilename = `${safeName}_${capsuleId}.cplock`;
       this.lastCapsuleId = capsuleId;
+      this.lastPqTag = pqTag;
       this.lastRecipientLabel = `${recipientName} (${split.maskedMobile})`;
-      this.lastCplockFile = new File([signedEnvelopeJson], shareFilename, {
+      this.lastCplockFile = new File([signedEnvelopeJson], `${safeName}_${capsuleId}.cplock`, {
         type: 'application/octet-stream',
       });
 
@@ -7191,6 +8834,14 @@ export class App implements OnInit, OnDestroy {
         (pinValue ? `Requires 4-digit PIN (shared separately).\n` : '') +
         `Open securely with your mobile OTP:\n${this.shareLink}`;
 
+      // Zero-Knowledge encrypt metadata for Firestore if Passkey PRF is active
+      const storedDocName = shouldZk
+        ? await this.advSecurity.encryptMetadataField(originalName, this.zkKeyHex)
+        : originalName;
+      const storedRecipient = shouldZk
+        ? await this.advSecurity.encryptMetadataField(recipientName, this.zkKeyHex)
+        : recipientName;
+
       this.selectedFiles = [];
       this.clearSenderPreview();
       this.recipientName = '';
@@ -7204,10 +8855,12 @@ export class App implements OnInit, OnDestroy {
       this.ledgerService
         .saveRecord({
           capsule_id: capsuleId,
-          doc_name: originalName,
+          doc_name: storedDocName,
+          zk_encrypted: shouldZk,
           file_count: fileCount,
           sender_name: senderDisplay,
-          recipient_name: recipientName,
+          team_workspace: this.teamWorkspace,
+          recipient_name: storedRecipient,
           masked_mobile: split.maskedMobile,
           purpose_note: purpose,
           status: 'Active',
@@ -7217,6 +8870,12 @@ export class App implements OnInit, OnDestroy {
           one_time_view: isOneTime,
           pin_protected: !!pinHash,
           pin_hash: pinHash || undefined,
+          pq_hybrid_tag: pqTag,
+          reading_timer_secs: Number(this.readingTimerSecs) || 0,
+          time_window_start: this.timeWindowStart || undefined,
+          time_window_end: this.timeWindowEnd || undefined,
+          quorum_required: Number(this.quorumRequired) || 1,
+          quorum_approvals: 0,
           expires_at: data.expires_at,
           created_at: new Date().toISOString(),
         })
@@ -7242,7 +8901,7 @@ export class App implements OnInit, OnDestroy {
           return this.ledgerService.appendAuditEvent(
             capsuleId,
             'Delivered to Inbox',
-            `Encrypted chunks queued for ${recipientName} (${split.maskedMobile})`,
+            `Encrypted chunks queued (${pqTag})`,
             this.deviceHint
           );
         })
@@ -7264,20 +8923,14 @@ export class App implements OnInit, OnDestroy {
       this.showToast('Still delivering encrypted capsule to recipient Inbox...', 'info');
       return;
     }
-    if (this.inboxDeliveryStatus === 'failed') {
-      this.showToast('Inbox delivery failed earlier. Use Share via Device Apps.', 'error');
-      return;
-    }
     await this.copyShareMessage();
-    this.shareHint = `Delivered to ${this.lastRecipientLabel}'s CipherLock Inbox! Share the copied magic link — they open it from their own "Open a File".`;
+    this.shareHint = `Delivered to ${this.lastRecipientLabel}'s CipherLock Inbox! Share the copied magic link.`;
     this.cdr.detectChanges();
   }
 
-  // Android-safe native share sheet (.txt wrapper so Android Chrome never blocks it)
   async shareViaApp(): Promise<void> {
     if (!this.lastCplockFile) return;
     this.shareHint = '';
-
     const nav = navigator as any;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
@@ -7291,20 +8944,12 @@ export class App implements OnInit, OnDestroy {
       ? this.lastCplockFile.name
       : `${this.lastCplockFile.name}.txt`;
     const shareableFile = new File([this.lastCplockFile], shareName, { type: 'text/plain' });
-
     const canShareFile =
       typeof nav.canShare === 'function' && nav.canShare({ files: [shareableFile] });
 
     const payload = canShareFile
-      ? {
-          title: `CipherLock Capsule (${this.lastCapsuleId})`,
-          text: this.shareMessageText,
-          files: [shareableFile],
-        }
-      : {
-          title: `CipherLock Capsule (${this.lastCapsuleId})`,
-          text: this.shareMessageText,
-        };
+      ? { title: `CipherLock Capsule (${this.lastCapsuleId})`, text: this.shareMessageText, files: [shareableFile] }
+      : { title: `CipherLock Capsule (${this.lastCapsuleId})`, text: this.shareMessageText };
 
     try {
       await nav.share(payload);
@@ -7340,6 +8985,7 @@ export class App implements OnInit, OnDestroy {
   clearLastShare(): void {
     if (this.shareAutoClearTimeout) clearTimeout(this.shareAutoClearTimeout);
     this.lastCplockFile = null;
+    this.lastPqTag = '';
     this.lastRecipientLabel = '';
     this.shareMessageText = '';
     this.shareLink = '';
@@ -7354,13 +9000,11 @@ export class App implements OnInit, OnDestroy {
     try {
       const firestoreList = await this.ledgerService.loadAllRecords();
       this.inboxRelay.cleanupExpiredInbox().catch(() => {});
-
       try {
         const res = await fetch(`${this.API_URL}/api/records`);
         if (res.ok) {
           const ramList: RecordEntry[] = await res.json();
           const ramMap = new Map(ramList.map((r) => [r.capsule_id, r]));
-
           for (const rec of firestoreList) {
             const live = ramMap.get(rec.capsule_id);
             if (live) {
@@ -7378,13 +9022,9 @@ export class App implements OnInit, OnDestroy {
             }
           }
         }
-      } catch {
-        // Render may be sleeping
-      }
-
+      } catch {}
       this.records = firestoreList;
-    } catch (err) {
-      console.error('Firestore load failed:', err);
+      await this.refreshDecryptedLabels();
     } finally {
       this.isLoadingRecords = false;
     }
@@ -7410,25 +9050,24 @@ export class App implements OnInit, OnDestroy {
 
   async revokeCapsule(capsuleId: string): Promise<void> {
     try {
-      const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/revoke`, {
-        method: 'POST',
-      });
+      const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/revoke`, { method: 'POST' });
       this.inboxRelay.deleteFromInbox(capsuleId).catch(() => {});
+      let receipt: BurnReceipt;
       if (res.ok) {
-        const receipt: BurnReceipt = await res.json();
-        await this.ledgerService.saveBurnReceipt(capsuleId, 'Revoked', receipt);
-        await this.loadRecords();
-        this.showToast(`Capsule ${capsuleId} revoked & burned.`, 'success');
+        receipt = await res.json();
       } else {
-        const fallbackReceipt: BurnReceipt = {
+        receipt = {
           capsule_id: capsuleId,
           destroyed_at: new Date().toISOString(),
-          reason: 'Manually revoked (RAM already cleared)',
+          reason: 'Manually revoked (RAM cleared)',
         };
-        await this.ledgerService.saveBurnReceipt(capsuleId, 'Revoked', fallbackReceipt);
-        await this.loadRecords();
-        this.showToast(`Capsule ${capsuleId} marked Revoked & inbox wiped.`, 'info');
       }
+      if (!receipt.signature) {
+        receipt.signature = await this.advSecurity.computeReceiptDigest(JSON.stringify(receipt));
+      }
+      await this.ledgerService.saveBurnReceipt(capsuleId, 'Revoked', receipt);
+      await this.loadRecords();
+      this.showToast(`Capsule ${capsuleId} revoked & burn receipt signed.`, 'success');
     } catch {
       this.showToast('Failed to revoke capsule.', 'error');
     }
@@ -7445,7 +9084,7 @@ export class App implements OnInit, OnDestroy {
     URL.revokeObjectURL(url);
   }
 
-  // --- TAB 3: OPEN A FILE (RECEIVER) ---
+  // --- TAB 3: OPEN A FILE ---
   async checkMyInbox(): Promise<void> {
     if (!this.openMobile.trim()) {
       this.showToast('Enter your mobile number first to check your Inbox.', 'error');
@@ -7488,7 +9127,7 @@ export class App implements OnInit, OnDestroy {
         { type: 'application/octet-stream' }
       );
       await this.ledgerService.markPulledIntoRam(item.capsule_id, this.deviceHint);
-      this.inboxStatus = `Loaded "${item.doc_name}" into RAM — verify your OTP${item.pin_protected ? ' & 4-digit PIN' : ''} below.`;
+      this.inboxStatus = `Loaded "${item.doc_name}" into RAM — verify OTP${item.pin_protected ? ' & PIN' : ''} below.`;
       this.showToast(`Capsule "${item.doc_name}" ready in RAM.`, 'success');
     } catch (err: any) {
       this.showToast(err?.message || 'Failed to load encrypted capsule.', 'error');
@@ -7523,12 +9162,33 @@ export class App implements OnInit, OnDestroy {
       this.otpStatus = '6-digit OTP sent! Check your SMS messages.';
       this.showToast('OTP sent via SMS.', 'success');
     } catch (err: any) {
-      this.showToast(err?.message || 'Failed to send OTP. Refresh page if reCAPTCHA expired.', 'error');
+      this.showToast(err?.message || 'Failed to send OTP.', 'error');
       this.otpSent = false;
     } finally {
       this.isSendingOtp = false;
       this.cdr.detectChanges();
     }
+  }
+
+  private isWithinTimeWindow(start?: string, end?: string): boolean {
+    if (!start || !end) return true;
+    const now = new Date();
+    const cur = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    return cur >= start && cur <= end;
+  }
+
+  private startDeadManTimer(seconds: number): void {
+    if (this.deadManInterval) clearInterval(this.deadManInterval);
+    this.deadManSecondsLeft = seconds;
+    if (seconds <= 0) return;
+    this.deadManInterval = setInterval(() => {
+      this.deadManSecondsLeft -= 1;
+      if (this.deadManSecondsLeft <= 0) {
+        this.closeViewer();
+        this.showToast('Dead-Man Reading Timer expired — RAM wiped automatically.', 'info');
+      }
+      this.cdr.detectChanges();
+    }, 1000);
   }
 
   async unlockAndView(): Promise<void> {
@@ -7544,19 +9204,22 @@ export class App implements OnInit, OnDestroy {
     const capsuleId = this.openCapsuleId.trim();
     const matchedRec = this.records.find((r) => r.capsule_id === capsuleId);
 
-    // Check Device-Bound Session Lock
+    // Time-window check
+    if (matchedRec && !this.isWithinTimeWindow(matchedRec.time_window_start, matchedRec.time_window_end)) {
+      await this.ledgerService.incrementBlocked(capsuleId, 'Outside allowed business-hours window', this.deviceHint).catch(() => {});
+      this.showToast(`Blocked: allowed only between ${matchedRec.time_window_start} and ${matchedRec.time_window_end}.`, 'error');
+      return;
+    }
+
+    // Device-bound check
     if (matchedRec?.bound_device_id && matchedRec.bound_device_id !== this.deviceId) {
-      await this.ledgerService.incrementBlocked(
-        capsuleId,
-        'Device-bound session mismatch (second device blocked)',
-        this.deviceHint
-      ).catch(() => {});
+      await this.ledgerService.incrementBlocked(capsuleId, 'Second device blocked (device-bound session)', this.deviceHint).catch(() => {});
       this.triggerLocalNotification('Blocked Attempt', `Second device tried to open ${capsuleId}`);
       this.showToast('Access blocked: this capsule is bound to the first unlocked device.', 'error');
       return;
     }
 
-    // Check optional 4-digit Capsule PIN (2FA)
+    // Optional PIN check
     if (matchedRec?.pin_protected && matchedRec.pin_hash) {
       if (!this.openPin.trim()) {
         this.showToast('This capsule requires a 4-digit PIN from the sender.', 'error');
@@ -7575,15 +9238,23 @@ export class App implements OnInit, OnDestroy {
 
     try {
       const idToken = await this.authService.verifyOtpAndGetToken(this.otpCode);
-      const mobileHash = await this.cryptoService.hashText(this.openMobile.trim());
 
+      // Multi-party Quorum check (M-of-N)
+      if (matchedRec?.quorum_required && matchedRec.quorum_required > 1) {
+        const currentApprovals = (matchedRec.quorum_approvals || 0) + 1;
+        await this.ledgerService.addQuorumApproval(capsuleId, this.deviceHint);
+        if (currentApprovals < matchedRec.quorum_required) {
+          this.showToast(`Quorum approval ${currentApprovals}/${matchedRec.quorum_required} recorded. Waiting for next approver.`, 'info');
+          await this.loadRecords();
+          return;
+        }
+      }
+
+      const mobileHash = await this.cryptoService.hashText(this.openMobile.trim());
       const res = await fetch(`${this.API_URL}/api/capsules/${capsuleId}/unlock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mobile_hash: mobileHash,
-          firebase_id_token: idToken,
-        }),
+        body: JSON.stringify({ mobile_hash: mobileHash, firebase_id_token: idToken }),
       });
 
       if (!res.ok) {
@@ -7600,21 +9271,19 @@ export class App implements OnInit, OnDestroy {
       try { envelopeMeta = JSON.parse(envelopeJson); } catch {}
 
       const decrypted = await this.cryptoService.decryptWithHalfB(envelopeJson, unlockData.half_b);
-
       const masked = this.cryptoService.maskMobile(this.openMobile);
       await this.ledgerService.markOpened(capsuleId, masked, this.deviceHint, this.deviceId).catch(() => {});
       this.triggerLocalNotification('Capsule Opened', `${decrypted.docName} opened by ${masked}`);
 
       this.openedCapsuleId = capsuleId;
       this.openedSenderName = envelopeMeta.sender_name || matchedRec?.sender_name || 'Verified Sender';
-      this.openedSenderMobile = matchedRec?.sender_mobile || '';
+      this.openedPqTag = envelopeMeta.pq_hybrid_tag || matchedRec?.pq_hybrid_tag || '';
       this.openedExpiresAt = matchedRec?.expires_at || '';
       this.openedViewCount = (matchedRec?.open_count || 0) + 1;
       this.openedOneTime = !!matchedRec?.one_time_view;
       this.currentRecipientLabel = `${decrypted.recipientName} • ${masked}`;
       this.openPin = '';
 
-      // Detect if decrypted payload is a Multi-File Bundle
       if (decrypted.docName.endsWith('.cpbundle.json')) {
         const bundleText = await decrypted.blob.text();
         const parsed = JSON.parse(bundleText);
@@ -7630,29 +9299,22 @@ export class App implements OnInit, OnDestroy {
             };
           });
           this.openedBundleIndex = 0;
-          const first = this.openedBundle[0];
-          this.openedDocName = first.name;
-          this.openedMimeType = first.mimeType;
-          this.currentOpenedBlob = first.blob;
-          this.isDecrypted = true;
-          this.cdr.detectChanges();
-          await this.renderDecryptedBlob(first.blob);
-          this.startLiveWatermarkRefresh();
-          await this.loadRecords();
-          this.showToast(`Unlocked folder bundle (${this.openedBundle.length} files).`, 'success');
-          return;
+          this.openedDocName = this.openedBundle[0].name;
+          this.openedMimeType = this.openedBundle[0].mimeType;
+          this.currentOpenedBlob = this.openedBundle[0].blob;
         }
+      } else {
+        this.openedBundle = [];
+        this.openedDocName = decrypted.docName;
+        this.openedMimeType = decrypted.mimeType;
+        this.currentOpenedBlob = decrypted.blob;
       }
 
-      this.openedBundle = [];
-      this.openedDocName = decrypted.docName;
-      this.openedMimeType = decrypted.mimeType;
-      this.currentOpenedBlob = decrypted.blob;
       this.isDecrypted = true;
-
       this.cdr.detectChanges();
-      await this.renderDecryptedBlob(decrypted.blob);
+      if (this.currentOpenedBlob) await this.renderDecryptedBlob(this.currentOpenedBlob);
       this.startLiveWatermarkRefresh();
+      this.startDeadManTimer(matchedRec?.reading_timer_secs || 0);
       await this.loadRecords();
       this.showToast('Document decrypted safely in RAM.', 'success');
     } catch (err: any) {
@@ -7685,7 +9347,6 @@ export class App implements OnInit, OnDestroy {
     this.activeTab = 'send';
     this.recipientName = targetName;
     this.purposeNote = `Secure reply to ${refId}`;
-    if (this.openedSenderMobile) this.mobile = this.openedSenderMobile;
     this.showToast(`Ready to send an encrypted reply to ${targetName}.`, 'info');
   }
 
@@ -7705,7 +9366,6 @@ export class App implements OnInit, OnDestroy {
 
   private async renderDecryptedBlob(blob: Blob): Promise<void> {
     const nameLower = this.openedDocName.toLowerCase();
-
     if (blob.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
       this.previewKind = 'pdf';
       this.isPdf = true;
@@ -7717,7 +9377,6 @@ export class App implements OnInit, OnDestroy {
       await this.renderPdfPage(this.pdfPage);
       return;
     }
-
     if (blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(nameLower)) {
       this.previewKind = 'image';
       this.isPdf = false;
@@ -7726,40 +9385,27 @@ export class App implements OnInit, OnDestroy {
       this.drawImageCanvas(blob);
       return;
     }
-
     if (nameLower.endsWith('.docx') || blob.type.includes('wordprocessingml')) {
-      const arrayBuffer = await blob.arrayBuffer();
-      const result = await mammoth.extractRawText({ arrayBuffer });
-      this.setupPaginatedText(result.value || '(Empty Word document)', `DOCX Preview: ${this.openedDocName}`);
+      const result = await mammoth.extractRawText({ arrayBuffer: await blob.arrayBuffer() });
+      this.setupPaginatedText(result.value || '(Empty Word document)', `DOCX: ${this.openedDocName}`);
       return;
     }
-
     if (/\.(xlsx|xls|csv)$/i.test(nameLower) || blob.type.includes('spreadsheet')) {
-      const arrayBuffer = await blob.arrayBuffer();
-      const wb = XLSX.read(arrayBuffer, { type: 'array' });
+      const wb = XLSX.read(await blob.arrayBuffer(), { type: 'array' });
       const lines: string[] = [];
-      for (const sheetName of wb.SheetNames) {
-        lines.push(`=== Sheet: ${sheetName} ===`);
-        const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[sheetName], { header: 1 });
-        for (const row of rows) {
-          lines.push(row.map((cell) => String(cell ?? '')).join('  |  '));
+      for (const s of wb.SheetNames) {
+        lines.push(`=== Sheet: ${s} ===`);
+        for (const r of XLSX.utils.sheet_to_json<string[]>(wb.Sheets[s], { header: 1 })) {
+          lines.push(r.map((c) => String(c ?? '')).join('  |  '));
         }
-        lines.push('');
       }
-      this.setupPaginatedText(lines.join('\n') || '(Empty spreadsheet)', `Spreadsheet Preview: ${this.openedDocName}`);
+      this.setupPaginatedText(lines.join('\n') || '(Empty spreadsheet)', `Sheet: ${this.openedDocName}`);
       return;
     }
-
-    if (
-      blob.type.startsWith('text/') ||
-      blob.type === 'application/json' ||
-      /\.(txt|json|md|log|xml|html|css|js|ts|py|rs|sql)$/i.test(nameLower)
-    ) {
-      const text = await blob.text();
-      this.setupPaginatedText(text || '(Empty text file)', `RAM Text Preview: ${this.openedDocName}`);
+    if (blob.type.startsWith('text/') || /\.(txt|json|md|log|xml|html|css|js|ts|py|rs|sql)$/i.test(nameLower)) {
+      this.setupPaginatedText((await blob.text()) || '(Empty file)', `Text: ${this.openedDocName}`);
       return;
     }
-
     this.previewKind = 'fallback';
     this.isPdf = false;
     this.pdfTotalPages = 0;
@@ -7767,25 +9413,18 @@ export class App implements OnInit, OnDestroy {
   }
 
   private setupPaginatedText(rawText: string, headerTitle: string): void {
-    const wrappedLines: string[] = [];
-    const maxChars = 90;
+    const wrapped: string[] = [];
     for (const rawLine of rawText.split(/\r?\n/)) {
-      if (rawLine.length <= maxChars) wrappedLines.push(rawLine);
-      else for (let i = 0; i < rawLine.length; i += maxChars) wrappedLines.push(rawLine.slice(i, i + maxChars));
+      if (rawLine.length <= 90) wrapped.push(rawLine);
+      else for (let i = 0; i < rawLine.length; i += 90) wrapped.push(rawLine.slice(i, i + 90));
     }
-
-    const linesPerPage = 38;
     this.textPages = [];
-    for (let i = 0; i < wrappedLines.length; i += linesPerPage) {
-      this.textPages.push([headerTitle, '─'.repeat(70), ...wrappedLines.slice(i, i + linesPerPage)]);
+    for (let i = 0; i < wrapped.length; i += 38) {
+      this.textPages.push([headerTitle, '─'.repeat(70), ...wrapped.slice(i, i + 38)]);
     }
-    if (this.textPages.length === 0) {
-      this.textPages.push([headerTitle, '─'.repeat(70), '(No readable text found)']);
-    }
-
     this.previewKind = 'text-pages';
     this.isPdf = true;
-    this.pdfTotalPages = this.textPages.length;
+    this.pdfTotalPages = this.textPages.length || 1;
     this.pdfPage = 1;
     this.renderTextPage(1);
   }
@@ -7795,25 +9434,18 @@ export class App implements OnInit, OnDestroy {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
     const lines = this.textPages[pageNum - 1] || [];
-    const width = 800;
-    const lineHeight = 22;
-    const height = Math.max(420, lines.length * lineHeight + 50);
-
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = 800;
+    canvas.height = Math.max(420, lines.length * 22 + 50);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     lines.forEach((line, idx) => {
-      if (idx === 0) { ctx.fillStyle = '#0B2545'; ctx.font = 'bold 14px Segoe UI, sans-serif'; }
-      else if (idx === 1) { ctx.fillStyle = '#cbd5e1'; ctx.font = '12px Consolas, monospace'; }
-      else { ctx.fillStyle = '#1e293b'; ctx.font = '13px Consolas, monospace'; }
-      ctx.fillText(line, 24, 34 + idx * lineHeight);
+      ctx.fillStyle = idx === 0 ? '#0B2545' : idx === 1 ? '#cbd5e1' : '#1e293b';
+      ctx.font = idx === 0 ? 'bold 14px Segoe UI' : '13px Consolas, monospace';
+      ctx.fillText(line, 24, 34 + idx * 22);
     });
-
-    if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, width, height, this.liveWatermarkText);
+    if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, this.liveWatermarkText);
+    if (this.forensicWatermark) this.advSecurity.applyForensicWatermark(ctx, canvas.width, canvas.height, this.liveWatermarkText);
     this.cdr.detectChanges();
   }
 
@@ -7823,23 +9455,18 @@ export class App implements OnInit, OnDestroy {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
     this.isRenderingPage = true;
     try {
       const page = await this.pdfDoc.getPage(pageNum);
-      const baseViewport = page.getViewport({ scale: 1 });
-      const targetWidth = Math.min(baseViewport.width, 820);
-      const scale = (targetWidth / baseViewport.width) * 1.25;
-      const viewport = page.getViewport({ scale });
-
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-
-      await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = (Math.min(baseVp.width, 820) / baseVp.width) * 1.25;
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      await page.render({ canvasContext: ctx, viewport: vp, canvas } as any).promise;
       if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, this.liveWatermarkText);
+      if (this.forensicWatermark) this.advSecurity.applyForensicWatermark(ctx, canvas.width, canvas.height, this.liveWatermarkText);
       this.cdr.detectChanges();
-    } catch (err: any) {
-      this.showToast(err?.message || 'Could not render PDF page.', 'error');
     } finally {
       this.isRenderingPage = false;
     }
@@ -7864,7 +9491,6 @@ export class App implements OnInit, OnDestroy {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
@@ -7874,12 +9500,9 @@ export class App implements OnInit, OnDestroy {
       canvas.height = h;
       ctx.drawImage(img, 0, 0, w, h);
       if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, w, h, this.liveWatermarkText);
+      if (this.forensicWatermark) this.advSecurity.applyForensicWatermark(ctx, w, h, this.liveWatermarkText);
       URL.revokeObjectURL(url);
       this.cdr.detectChanges();
-    };
-    img.onerror = () => {
-      this.showToast('Could not decode image bytes.', 'error');
-      URL.revokeObjectURL(url);
     };
     img.src = url;
   }
@@ -7889,22 +9512,18 @@ export class App implements OnInit, OnDestroy {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
     canvas.width = 720;
     canvas.height = 360;
     ctx.fillStyle = '#0B2545';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 20px Segoe UI, sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 20px Segoe UI';
     ctx.fillText(`Decrypted in RAM: ${this.openedDocName}`, 40, 130);
-
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '14px Segoe UI, sans-serif';
-    ctx.fillText(`Size: ${this.formatFileSize(blob.size)}  •  Type: ${this.openedMimeType || 'binary/octet-stream'}`, 40, 168);
-    ctx.fillText('Binary archive/media format verified inside RAM.', 40, 206);
-
+    ctx.font = '14px Segoe UI';
+    ctx.fillText(`Size: ${this.formatFileSize(blob.size)}`, 40, 168);
     if (this.dynamicWatermark) this.applyWatermarkOverlay(ctx, canvas.width, canvas.height, this.liveWatermarkText);
+    if (this.forensicWatermark) this.advSecurity.applyForensicWatermark(ctx, canvas.width, canvas.height, this.liveWatermarkText);
     this.cdr.detectChanges();
   }
 
@@ -7923,12 +9542,12 @@ export class App implements OnInit, OnDestroy {
     ctx.restore();
   }
 
-  // Auto-Burn After Reading for One-Time View sessions
   closeViewer(): void {
     const shouldAutoBurn = this.isDecrypted && this.openedOneTime && !!this.openedCapsuleId;
     const burnId = this.openedCapsuleId;
-
     if (this.watermarkInterval) clearInterval(this.watermarkInterval);
+    if (this.deadManInterval) clearInterval(this.deadManInterval);
+    this.deadManSecondsLeft = 0;
     if (this.pdfLoadingTask) {
       this.pdfLoadingTask.destroy().catch(() => {});
       this.pdfLoadingTask = null;
@@ -7938,54 +9557,37 @@ export class App implements OnInit, OnDestroy {
     this.currentImageBlob = null;
     this.currentOpenedBlob = null;
     this.openedBundle = [];
-    this.previewKind = 'fallback';
     this.isPdf = false;
-    this.pdfPage = 1;
-    this.pdfTotalPages = 0;
     this.isDecrypted = false;
     this.isBlurred = false;
     const canvas = this.viewerCanvas?.nativeElement;
-    if (canvas) {
-      const ctx = canvas.getContext('2d');
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
-    }
+    canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
 
     if (shouldAutoBurn) {
       this.inboxRelay.deleteFromInbox(burnId).catch(() => {});
       this.ledgerService
-        .appendAuditEvent(burnId, 'Auto-Burned After Reading', 'Inbox chunks purged on One-Time View close', this.deviceHint)
+        .appendAuditEvent(burnId, 'Auto-Burned After Reading', 'Inbox chunks purged on close', this.deviceHint)
         .catch(() => {});
-      this.showToast('One-Time View closed — inbox chunks auto-burned!', 'info');
     }
   }
 
-  // True PangoShield Zero-Knowledge Print Handoff (hands off in-RAM blob via postMessage)
   printViaPangoShield(): void {
-    const targetUrl = 'https://print.bharatonlinesafetyservices.com/user';
-    const printWin = window.open(targetUrl, '_blank', 'noopener');
+    const printWin = window.open('https://print.bharatonlinesafetyservices.com/user', '_blank', 'noopener');
     if (printWin && this.currentOpenedBlob) {
       const blobToSend = this.currentOpenedBlob;
       const docName = this.openedDocName;
       setTimeout(() => {
         try {
           printWin.postMessage(
-            {
-              type: 'CIPHERLOCK_RAM_HANDOFF',
-              fileName: docName,
-              mimeType: this.openedMimeType || blobToSend.type,
-              blob: blobToSend,
-            },
+            { type: 'CIPHERLOCK_RAM_HANDOFF', fileName: docName, mimeType: this.openedMimeType, blob: blobToSend },
             'https://print.bharatonlinesafetyservices.com'
           );
-        } catch {
-          // Cross-origin fallback handled cleanly
-        }
+        } catch {}
       }, 1500);
-      this.showToast('Handed off in-RAM document to PangoShield.', 'success');
+      this.showToast('Sent in-RAM document to PangoShield print queue.', 'success');
     }
   }
 
-  // --- TAB 4: ALERTS & VAULT ---
   async panicRevokeAll(): Promise<void> {
     if (!this.confirmPanic) {
       this.confirmPanic = true;
@@ -7995,12 +9597,10 @@ export class App implements OnInit, OnDestroy {
     this.confirmPanic = false;
     this.isPanicRevoking = true;
     try {
-      for (const rec of this.activeCapsules) {
-        await this.revokeCapsule(rec.capsule_id);
-      }
+      for (const rec of this.activeCapsules) await this.revokeCapsule(rec.capsule_id);
       this.closeViewer();
       this.clearLastShare();
-      this.showToast('Panic Revoke complete: all active Half B keys & inbox capsules wiped.', 'success');
+      this.showToast('Panic Revoke complete: all active keys & inbox capsules wiped.', 'success');
     } finally {
       this.isPanicRevoking = false;
     }
@@ -8009,6 +9609,7 @@ export class App implements OnInit, OnDestroy {
   exportSecurityReport(): void {
     const report = {
       exported_at: new Date().toISOString(),
+      workspace: this.teamWorkspace,
       summary: {
         active: this.activeCapsules.length,
         expired: this.expiredCapsules.length,
