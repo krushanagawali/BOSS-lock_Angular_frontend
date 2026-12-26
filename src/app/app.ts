@@ -5789,13 +5789,59 @@ export class App implements OnInit, OnDestroy {
   // }
 
 
+  // async shareViaApp(): Promise<void> {
+  //   if (!this.lastCplockFile) return;
+  //   this.shareHint = '';
+
+  //   const nav = navigator as any;
+  //   if (!nav.share) {
+  //     this.showToast('This browser does not support native app sharing. Use Copy Link instead.', 'info');
+  //     return;
+  //   }
+
+  //   const shareableFile = new File(
+  //     [this.lastCplockFile],
+  //     this.lastCplockFile.name,
+  //     { type: 'text/plain' }
+  //   );
+
+  //   const canShareFile =
+  //     typeof nav.canShare === 'function' && nav.canShare({ files: [shareableFile] });
+
+  //   const payload = canShareFile
+  //     ? {
+  //         title: `CipherLock Capsule (${this.lastCapsuleId})`,
+  //         text: this.shareMessageText,
+  //         files: [shareableFile],
+  //       }
+  //     : {
+  //         title: `CipherLock Capsule (${this.lastCapsuleId})`,
+  //         text: this.shareMessageText,
+  //       };
+
+  //   try {
+  //     // Single share call directly inside the click gesture
+  //     await nav.share(payload);
+  //     this.showToast('Opened device share sheet.', 'success');
+  //   } catch (err: any) {
+  //     if (err?.name === 'AbortError') return; // User closed the share sheet
+  //     this.showToast(`Share failed: ${err?.name || 'Error'} — ${err?.message || 'Blocked by browser'}`, 'error');
+  //     this.shareHint = `Browser error: ${err?.name || 'Unknown'}. On desktop Windows, use Copy Link or test on Android Chrome.`;
+  //   }
+  // }
+
+
   async shareViaApp(): Promise<void> {
     if (!this.lastCplockFile) return;
     this.shareHint = '';
 
     const nav = navigator as any;
-    if (!nav.share) {
-      this.showToast('This browser does not support native app sharing. Use Copy Link instead.', 'info');
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    // Desktop Windows Chrome blocks navigator.share() with NotAllowedError
+    if (!isMobile || !nav.share) {
+      await this.copyShareMessage();
+      this.shareHint = 'Native app share sheets are only available on mobile Chrome/Safari. Your Capsule ID & link have been copied — paste them into WhatsApp/Telegram/Mail.';
       return;
     }
 
@@ -5820,13 +5866,12 @@ export class App implements OnInit, OnDestroy {
         };
 
     try {
-      // Single share call directly inside the click gesture
       await nav.share(payload);
       this.showToast('Opened device share sheet.', 'success');
     } catch (err: any) {
-      if (err?.name === 'AbortError') return; // User closed the share sheet
-      this.showToast(`Share failed: ${err?.name || 'Error'} — ${err?.message || 'Blocked by browser'}`, 'error');
-      this.shareHint = `Browser error: ${err?.name || 'Unknown'}. On desktop Windows, use Copy Link or test on Android Chrome.`;
+      if (err?.name === 'AbortError') return;
+      await this.copyShareMessage();
+      this.shareHint = 'Your browser blocked the native share sheet — Capsule ID & link copied instead.';
     }
   }
 
