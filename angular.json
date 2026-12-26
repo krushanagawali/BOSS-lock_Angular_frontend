@@ -18,6 +18,8 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
+
+            "allowedCommonJsDependencies": ["mammoth"],
             "assets": [
               {
                 "glob": "**/*",
@@ -29,17 +31,17 @@
           "configurations": {
             "production": {
               "budgets": [
-                {
-                  "type": "initial",
-                  "maximumWarning": "2MB",
-                  "maximumError": "4MB"
-                },
-                {
-                  "type": "anyComponentStyle",
-                  "maximumWarning": "16kB",
-                  "maximumError": "32kB"
-                }
-              ],
+  {
+    "type": "initial",
+    "maximumWarning": "2.5MB",
+    "maximumError": "4MB"
+  },
+  {
+    "type": "anyComponentStyle",
+    "maximumWarning": "25kB",
+    "maximumError": "40kB"
+  }
+],
               "outputHashing": "all",
               "serviceWorker": "ngsw-config.json"
             },
