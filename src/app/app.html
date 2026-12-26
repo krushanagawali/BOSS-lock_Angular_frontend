@@ -22,7 +22,7 @@
       </div>
     </div>
 
-    <div class="workspace-box" *ngIf="!isReceiverMode">
+    <div class="workspace-box">
       <label class="ws-label">Workspace</label>
       <select class="ws-select" [(ngModel)]="teamWorkspace">
         <option>Personal Vault</option>
@@ -32,23 +32,23 @@
     </div>
 
     <nav class="nav-menu" aria-label="Main navigation">
-      <button *ngIf="!isReceiverMode" class="nav-item" [class.active]="activeTab === 'send'" (click)="activeTab = 'send'">
+      <button class="nav-item" [class.active]="activeTab === 'send'" (click)="activeTab = 'send'">
         <span class="nav-label">Send & Lock</span>
       </button>
-      <button *ngIf="!isReceiverMode" class="nav-item" [class.active]="activeTab === 'records'" (click)="activeTab = 'records'">
+      <button class="nav-item" [class.active]="activeTab === 'records'" (click)="activeTab = 'records'">
         <span class="nav-label">My Records</span>
         <span class="nav-badge" *ngIf="records.length > 0">{{ records.length }}</span>
       </button>
       <button class="nav-item" [class.active]="activeTab === 'open'" (click)="activeTab = 'open'">
         <span class="nav-label">Open a File</span>
       </button>
-      <button *ngIf="!isReceiverMode" class="nav-item" [class.active]="activeTab === 'vault'" (click)="activeTab = 'vault'">
+      <button class="nav-item" [class.active]="activeTab === 'vault'" (click)="activeTab = 'vault'">
         <span class="nav-label">Alerts & Vault</span>
         <span class="nav-badge badge-danger" *ngIf="totalBlockedAttempts > 0">{{ totalBlockedAttempts }}</span>
       </button>
     </nav>
 
-    <div class="sidebar-footer" *ngIf="!isReceiverMode">
+    <div class="sidebar-footer">
       <div class="secure-box">
         <div class="secure-box-title">Passkey PRF Status</div>
         <p class="secure-box-text">{{ passkeyStatus }}</p>
@@ -67,7 +67,7 @@
           {{ teamWorkspace }} • Hybrid ML-KEM-768+X25519 • AES-256-GCM in Volatile RAM
         </p>
       </div>
-      <div class="topbar-stats" *ngIf="!isReceiverMode">
+      <div class="topbar-stats">
         <button class="stat-chip stat-btn" (click)="enablePushAlerts()">Enable Alerts</button>
         <span class="stat-chip"><span class="pulse-dot"></span> {{ activeCapsules.length }} Active</span>
         <span class="stat-chip" [class.stat-danger]="totalBlockedAttempts > 0">{{ totalBlockedAttempts }} Blocked</span>
@@ -76,7 +76,7 @@
     </header>
 
     <!-- TAB 1: 4-STEP SENDER -->
-    <section *ngIf="!isReceiverMode && activeTab === 'send'" class="steps-grid">
+    <section *ngIf="activeTab === 'send'" class="steps-grid">
       <div class="step-card">
         <h2 class="step-title">1. Upload Documents (1–5)</h2>
         <div class="upload-zone" [class.drag-over]="isDragOver" [class.has-file]="selectedFiles.length > 0"
@@ -174,7 +174,7 @@
     </section>
 
     <!-- TAB 2: MY RECORDS -->
-    <section *ngIf="!isReceiverMode && activeTab === 'records'" class="panel-card">
+    <section *ngIf="activeTab === 'records'" class="panel-card">
       <div class="panel-header-row">
         <div class="search-wrap"><input type="text" class="search-input" [(ngModel)]="searchQuery" placeholder="Search doc, recipient, workspace, or ID..." /></div>
         <div class="header-actions">
@@ -288,7 +288,7 @@
     </section>
 
     <!-- TAB 4: ALERTS & VAULT -->
-    <section *ngIf="!isReceiverMode && activeTab === 'vault'" class="vault-stack">
+    <section *ngIf="activeTab === 'vault'" class="vault-stack">
       <div class="vault-kpi-grid">
         <div class="vault-kpi-card"><span class="vault-kpi-label">Vault Health</span><strong class="vault-kpi-value" [ngClass]="totalBlockedAttempts === 0 ? 'green-text' : 'red-text'">{{ vaultHealthLabel }}</strong></div>
         <div class="vault-kpi-card"><span class="vault-kpi-label">Active Keys</span><strong class="vault-kpi-value">{{ activeCapsules.length }}</strong></div>
