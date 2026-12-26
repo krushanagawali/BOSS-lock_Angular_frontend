@@ -64,7 +64,7 @@
       <div>
         <h1>{{ activeTab === 'send' ? 'Lock and Send' : activeTab === 'records' ? 'My Records' : activeTab === 'open' ? 'Open a Locked Capsule' : 'Alerts & Vault' }}</h1>
         <p class="subtitle">
-          {{ teamWorkspace }} • Hybrid ML-KEM-768+X25519 • AES-256-GCM in Volatile RAM
+          {{ teamWorkspace }} • AES-256-GCM • Split-Key • PBKDF2-Wrapped Backup
         </p>
       </div>
       <div class="topbar-stats">
@@ -108,7 +108,7 @@
             <div class="preview-name">{{ selectedFile.name }}</div>
             <div class="preview-meta-list">
               <div class="preview-meta-item"><span>Size</span><strong>{{ formatFileSize(selectedFile.size) }}</strong></div>
-              <div class="preview-meta-item"><span>Crypto</span><strong class="green-text">ML-KEM-768+AES</strong></div>
+              <div class="preview-meta-item"><span>Crypto</span><strong class="green-text">AES-256-GCM</strong></div>
             </div>
           </div>
         </div>
@@ -153,7 +153,7 @@
             <div class="code-box">
               <span class="code-label">Capsule ID</span>
               <div class="code-value-row"><code>{{ lastCapsuleId }}</code><button class="btn-mini" (click)="copyText(lastCapsuleId, 'Capsule ID')">Copy</button></div>
-              <small class="code-file" *ngIf="lastPqTag">PQ Tag: {{ lastPqTag }}</small>
+              <small class="code-file" *ngIf="lastPqTag">Integrity Tag: {{ lastPqTag }}</small>
               <div class="delivery-pill" [ngClass]="'delivery-' + inboxDeliveryStatus">
                 {{ inboxDeliveryStatus === 'delivered' ? 'Delivered to Receiver Inbox' : inboxDeliveryStatus === 'sending' ? 'Delivering...' : 'Delivery failed' }}
               </div>
