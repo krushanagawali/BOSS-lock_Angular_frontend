@@ -121,7 +121,11 @@
           <div *ngIf="selectedFiles.length > 0" class="settings-form">
             <label class="field"><span>Your Name</span><input type="text" [(ngModel)]="senderName" placeholder="Krushana Gawali" /></label>
             <label class="field"><span>Recipient Name</span><input type="text" [(ngModel)]="recipientName" placeholder="Rahul Sharma" /></label>
-            <label class="field"><span>Recipient Mobile</span><input type="tel" [(ngModel)]="mobile" placeholder="9876543210" /></label>
+            <label class="field"><span>Recipient Mobile {{ quorumRequired === 2 ? '(Approver #1)' : '' }}</span><input type="tel" [(ngModel)]="mobile" placeholder="9876543210" /></label>
+            <label class="field" *ngIf="quorumRequired === 2">
+              <span>Second Approver Mobile (Approver #2)</span>
+              <input type="tel" [(ngModel)]="secondMobile" placeholder="9123456789" />
+            </label>
             <label class="field"><span>Optional 4-Digit PIN</span><input type="password" maxlength="4" [(ngModel)]="capsulePin" placeholder="OTP only if blank" /></label>
             <div class="dual-actions">
               <label class="field"><span>Timer (Min)</span><select [(ngModel)]="ttlMinutes"><option [ngValue]="10">10m</option><option [ngValue]="60">1h</option><option [ngValue]="360">6h</option><option [ngValue]="1440">24h</option></select></label>
